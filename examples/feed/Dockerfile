@@ -10,6 +10,7 @@ RUN set -eu; case "$(uname -m)" in aarch64) host=linux-arm64;; *) host=linux-x86
 WORKDIR /src
 COPY workspace.blood package.lock ./
 COPY tracks tracks
+COPY cli cli
 COPY examples examples
 RUN --mount=type=cache,target=/root/.cache/blood BLOOD_TOOLCHAIN=local /opt/blood/blood build feed.main -o /feed
 
