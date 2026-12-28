@@ -1,0 +1,21 @@
+namespace feed
+
+const STYLESHEET: str = """
+:root { color-scheme: light dark; --line: light-dark(#ddd, #333); --muted: light-dark(#666, #999); --red: #cc0000; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 40rem; padding: 0 1rem 4rem; font: 16px/1.5 system-ui, sans-serif; }
+header { display: flex; justify-content: space-between; padding: 1rem 0; border-bottom: 3px solid var(--red); }
+header a { font-weight: 700; color: inherit; text-decoration: none; }
+a:hover { color: var(--red); }
+.post { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.post p { margin: 0; overflow-wrap: anywhere; }
+.body a { color: inherit; text-decoration: none; }
+.meta, .count { font-size: .875rem; color: var(--muted); }
+.meta a { color: inherit; }
+form { display: grid; gap: .5rem; }
+input, textarea { font: inherit; padding: .5rem; border: 1px solid var(--line); border-radius: .375rem; }
+textarea { min-height: 8rem; }
+button { justify-self: start; font: inherit; padding: .5rem 1rem; border: 0; border-radius: .375rem; background: var(--red); color: #fff; cursor: pointer; }
+button:hover { filter: brightness(1.1); }
+.errors { margin: 0; padding: .75rem 1rem .75rem 2rem; border: 1px solid var(--red); border-radius: .375rem; }
+"""

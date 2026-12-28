@@ -1,0 +1,58 @@
+namespace feed.views
+
+pub fn layout(title: str, main: html.Html) -> html.Html {
+    html"""
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>$title - Feed</title>
+    <link rel="stylesheet" href="/feed.css">
+    </head>
+    <body>
+    <header><a href="/web/posts">Feed</a> <a href="/web/posts/new">New post</a></header>
+    <main>$main</main>
+    </body>
+    </html>
+    """
+}
+
+pub fn post_card(p: feed.Post) -> html.Html {
+    html"""
+    <article class="post" id="post_${p.id}">
+    <p class="body"><a href="/web/posts/${p.id}">${p.body}</a></p>
+    <p class="meta"><a href="/web/users/${p.author}">${p.author}</a> <time datetime="${p.created_at}">${p.created_at}</time> <span class="likes">${redline.pluralize(p.like_count, "like")}</span></p>
+    </article>
+    """
+}
+
+pub fn posts_index(posts: Vec<feed.Post>) -> html.Html {
+    let cards = [post_card(p) for p in posts]
+    layout("Posts", html"<h1>Posts</h1><section class=\"posts\">$cards</section>")
+}
+
+pub fn posts_show(p: feed.Post) -> html.Html {
+    layout("Post ${p.id}", html"<h1>Post ${p.id}</h1>${post_card(p)}")
+}
+
+pub fn not_found() -> html.Html { layout("Not found", html"<h1>Not found</h1>") }
+
+pub fn users_show(user: feed.User, count: i64, posts: Vec<feed.Post>) -> html.Html {
+    let cards = [post_card(p) for p in posts]
+    layout(user.username, html"<h1>${user.username}</h1><p class=\"count\">${redline.pluralize(count, "post")}</p><section class=\"posts\">$cards</section>")
+}
+
+pub fn posts_new(errors: redline.Errors, username: str, body: str) -> html.Html {
+    layout("New post", html"""
+    <h1>New post</h1>
+    ${redline.error_list(errors)}
+    <form action="/web/posts" method="post">
+    <label for="post_username">Username</label>
+    <input type="text" name="post[username]" id="post_username" value="$username">
+    <label for="post_body">Body</label>
+    <textarea name="post[body]" id="post_body">$body</textarea>
+    <button type="submit">Post</button>
+    </form>
+    """)
+}

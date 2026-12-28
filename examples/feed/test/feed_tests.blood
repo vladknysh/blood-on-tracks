@@ -1,0 +1,21 @@
+namespace feed
+
+const SCHEMA: str = """
+CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE);
+CREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), body TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')));
+CREATE TABLE likes (user_id INTEGER NOT NULL, post_id INTEGER NOT NULL, PRIMARY KEY (user_id, post_id));
+INSERT INTO users VALUES (1, 'ada');
+INSERT INTO posts(id, user_id, body) VALUES (1, 1, 'hello <b>');
+"""
+
+fn test_config() -> Config { Config { hmac: std.crypto.HmacSha256.new("secret"), started: 0 } }
+
+test "the list shows an escaped post" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App(move test_config()) } {
+        sql.exec_script(SCHEMA)?
+        let page = http.call(.Get, "/web/posts")
+        assert page.status == 200
+        assert redline.body_text(page).contains("hello &lt;b&gt;")
+        assert http.call(.Get, "/web/posts/2").status == 404
+    }
+}

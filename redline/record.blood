@@ -1,0 +1,30 @@
+/// Validations. A model collects its errors, and an empty list means the record is good:
+///
+///     let errors = redline.Errors.new()
+///     errors.presence("Body", body)
+///     errors.length("Body", body, 500)
+namespace redline
+
+@derive(Eq, Show)
+pub struct Errors {
+    pub list: Vec<str>
+}
+
+pub fn Errors.new() -> Errors { Errors { list: [] } }
+pub fn Errors.is_empty(e: Errors) -> bool { e.list.is_empty() }
+pub fn Errors.add(mut e: Errors, message: str) { e.list.push(message.clone()) }
+
+pub fn Errors.presence(mut e: Errors, field: str, value: str) {
+    if value.trim().is_empty() { e.add("$field can't be blank") }
+}
+
+/// At most `max` characters. Counts characters, not bytes.
+pub fn Errors.length(mut e: Errors, field: str, value: str, max: u64) {
+    if char_count(value) > max { e.add("$field is too long (maximum is $max characters)") }
+}
+
+pub fn char_count(value: str) -> u64 {
+    let n: u64 = 0
+    for _ in value.chars() { n += 1 }
+    n
+}

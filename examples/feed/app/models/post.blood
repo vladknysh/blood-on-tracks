@@ -1,0 +1,38 @@
+namespace feed
+
+@derive(sql.Row, std.Json, Eq, Show)
+pub struct Post {
+    pub id: i64
+    pub body: str
+    pub created_at: str
+    pub author: str
+    pub like_count: i64
+}
+
+pub const MAX_BODY: u64 = 500
+
+/// Every page and the API show a post with its author and its likes, counted on each request.
+const WITH_DETAILS: str = "SELECT p.id, p.body, p.created_at, u.username AS author, (SELECT count(*) FROM likes l WHERE l.post_id = p.id) AS like_count FROM posts p JOIN users u ON u.id = p.user_id"
+
+pub fn Post.newest() -> Vec<Post> needs { sql.Db } fails { sql.Error } {
+    sql.query_as<Post>("$WITH_DETAILS ORDER BY p.created_at DESC, p.id DESC LIMIT 20", [])?
+}
+
+/// Fails with `sql.Error.NotFound` when there is no such post. The app answers that with a 404.
+pub fn Post.find(id: i64) -> Post needs { sql.Db } fails { sql.Error } {
+    sql.query_one<Post>("$WITH_DETAILS WHERE p.id = ?", [sql.int(id)])?
+}
+
+@derive(sql.Row)
+struct Created { id: i64, created_at: str }
+
+pub fn Post.create(user_id: i64, author: str, body: str) -> Post needs { sql.Db } fails { sql.Error } {
+    let made = sql"INSERT INTO posts (user_id, body) VALUES ($user_id, $body) RETURNING id, created_at".returning_one<Created>()?
+    Post { id: made.id, body: body.clone(), created_at: made.created_at.clone(), author: author.clone(), like_count: 0 }
+}
+
+/// Likes the post once per user. `false` when this user already did.
+pub fn Post.like(post_id: i64, user_id: i64) -> bool needs { sql.Db } fails { sql.Error } {
+    let _ = sql"SELECT id FROM posts WHERE id = $post_id".scalar<i64>()?
+    sql"INSERT INTO likes (user_id, post_id) VALUES ($user_id, $post_id) ON CONFLICT (user_id, post_id) DO NOTHING".exec()? == 1
+}

@@ -1,0 +1,20 @@
+namespace feed
+
+@derive(sql.Row, Eq, Show)
+pub struct User {
+    pub id: i64
+    pub username: str
+}
+
+pub fn User.find_by_username(username: str) -> Option<User> needs { sql.Db } fails { sql.Error } {
+    sql"SELECT id, username FROM users WHERE username = $username".query_opt<User>()?
+}
+
+/// has_many :posts
+pub fn User.newest_posts(u: User) -> Vec<Post> needs { sql.Db } fails { sql.Error } {
+    sql.query_as<Post>("$WITH_DETAILS WHERE p.user_id = ? ORDER BY p.created_at DESC, p.id DESC LIMIT 20", [sql.int(u.id)])?
+}
+
+pub fn User.posts_count(u: User) -> i64 needs { sql.Db } fails { sql.Error } {
+    sql"SELECT count(*) FROM posts WHERE user_id = ${u.id}".scalar<i64>()?
+}

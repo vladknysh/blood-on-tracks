@@ -1,0 +1,32 @@
+namespace feed.web.posts
+
+pub fn index() -> http.Response needs { sql.Db } fails { sql.Error } {
+    redline.render(200, feed.views.posts_index(feed.Post.newest()?))
+}
+
+pub fn show(req: http.Request) -> http.Response needs { sql.Db } fails { sql.Error } {
+    let .Some(id) = redline.id_param(req, "id") else { fail sql.Error.NotFound }
+    redline.render(200, feed.views.posts_show(feed.Post.find(id)?))
+}
+
+pub fn new() -> http.Response { redline.render(200, feed.views.posts_new(redline.Errors.new(), "", "")) }
+
+pub fn create(req: http.Request) -> http.Response needs { sql.Db } fails { sql.Error } {
+    if redline.is_cross_site(req) { return http.Response.status(403) }
+    let sent = redline.form(req)
+    let username = redline.field(sent, "post[username]")
+    let typed = redline.field(sent, "post[body]")
+    let body = typed.trim()
+
+    let user = feed.User.find_by_username(username)?
+    let errors = redline.Errors.new()
+    if user is .None { errors.add("User must exist") }
+    errors.presence("Body", body)
+    errors.length("Body", body, feed.MAX_BODY)
+
+    if user is .Some(user) && errors.is_empty() {
+        let post = feed.Post.create(user.id, user.username, body)?
+        return redline.redirect_to("/web/posts/${post.id}")
+    }
+    redline.render(422, feed.views.posts_new(errors, username, typed))
+}

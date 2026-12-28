@@ -1,0 +1,39 @@
+namespace feed.api
+
+pub struct CurrentUser { pub id: i64, pub username: str }
+
+@derive(std.Json)
+struct UsernameClaim { username: str }
+
+@derive(std.Json)
+struct ErrorBody { error: str }
+
+pub fn error(status: u16, message: str) -> http.Response { redline.json(status, ErrorBody { error: message.clone() }) }
+
+/// The signed-in user. Without a good token it fails with a 401 answer, which ends the action like a
+/// `before_action` that renders. The signature is checked on every request.
+pub fn authenticate(req: http.Request, config: feed.Config) -> CurrentUser needs { std.sys.Clock } fails { http.Answered } {
+    let header = req.header("authorization") ?? ""
+    if !header.starts_with("Bearer ") { fail http.Answered { answer: error(401, "missing bearer token") } }
+    let now = std.sys.Clock.wall().ns / 1_000_000_000
+    let checks = jwt.Validation.new(.HS256, now)
+    let bearer = header[7..header.len()].clone()
+    let token = try { verify(bearer, checks, config)? } catch {
+        _ => fail http.Answered { answer: error(401, "invalid or expired token") }
+    }
+    let id = redline.positive_int(token.claims.sub ?? "")
+    let named = (try std.json.decode<UsernameClaim>(token.payload_json)).ok()
+    if id is .Some(id) && named is .Some(named) { return CurrentUser { id, username: named.username.clone() } }
+    fail http.Answered { answer: error(401, "invalid token payload") }
+}
+
+/// `jwt.VerifyingKey.hs256` refuses keys under 32 bytes and the challenge's secret has 23, so the
+/// signature is checked here with `std.crypto`.
+fn verify(token: str, checks: jwt.Validation, config: feed.Config) -> jwt.RawToken fails { jwt.Error } {
+    jwt.verify_with(token, ["HS256"], checks, 32, { _, signed, signature =>
+        let mac = config.hmac.fork()
+        mac.update(signed)
+        let want = mac.finish()
+        std.crypto.ct_eq(want[0..32], signature)
+    })?
+}

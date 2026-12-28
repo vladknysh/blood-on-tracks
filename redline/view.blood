@@ -1,0 +1,11 @@
+/// Small view helpers. Views are functions that return `html"..."`, which escapes every value.
+namespace redline
+
+/// "1 like", "2 likes".
+pub fn pluralize(n: i64, one: str) -> str { if n == 1 { "1 $one" } else { "$n ${one}s" } }
+
+pub fn error_list(errors: Errors) -> html.Html {
+    if errors.is_empty() { return html.Html.empty() }
+    let items = [html"<li>$e</li>" for e in errors.list]
+    html"<ul class=\"errors\">$items</ul>"
+}

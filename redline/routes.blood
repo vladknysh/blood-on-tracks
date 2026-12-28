@@ -1,0 +1,57 @@
+/// The route table. An app lists its actions in an enum and says which path runs which action:
+///
+///     r.get("/posts/{id}", .PostsShow)
+///
+/// The app's `call` function then matches on the enum, so an action without code doesn't compile.
+namespace redline
+
+pub struct Route<A> {
+    pub method: http.Method
+    pub path: str
+    pub action: A
+}
+
+pub struct Routes<A> {
+    pub list: Vec<Route<A>>
+}
+
+pub fn Routes.new<A>() -> Routes<A> { Routes { list: [] } }
+
+pub fn Routes.add<A>(mut r: Routes<A>, method: http.Method, path: str, move action: A) {
+    r.list.push(Route { method, path: path.clone(), action: move action })
+}
+
+pub fn Routes.get<A>(mut r: Routes<A>, path: str, move action: A) { r.add(.Get, path, move action) }
+pub fn Routes.post<A>(mut r: Routes<A>, path: str, move action: A) { r.add(.Post, path, move action) }
+pub fn Routes.put<A>(mut r: Routes<A>, path: str, move action: A) { r.add(.Put, path, move action) }
+pub fn Routes.delete<A>(mut r: Routes<A>, path: str, move action: A) { r.add(.Delete, path, move action) }
+
+/// Registers every route with the HTTP router. A route's number is its place in the list.
+pub fn Routes.install<A>(r: Routes<A>, mut b: http.RouterBuilder) fails { http.RouteConflict } {
+    for i in 0..r.list.len() {
+        b.add(r.list[i].method, r.list[i].path, i.to_u32())?
+    }
+}
+
+/// The value of `{name}` in the matched path, or "" when the route has no such part.
+pub fn param(req: http.Request, name: str) -> str {
+    let nth: u64 = 0
+    for part in req.pattern.split("/") {
+        if part.starts_with("{") {
+            if part[1..part.len() - 1] == name { return req.param(nth) ?? "" }
+            nth += 1
+        }
+    }
+    ""
+}
+
+/// A record id from the path: digits only, above zero.
+pub fn id_param(req: http.Request, name: str) -> Option<i64> { positive_int(param(req, name)) }
+
+pub fn positive_int(text: str) -> Option<i64> {
+    if text.is_empty() || text.byte(0) == '0' { return .None }
+    for c in text.chars() {
+        if c < '0' || c > '9' { return .None }
+    }
+    (try std.num.parse_i64(text)).ok()
+}

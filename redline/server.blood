@@ -1,0 +1,28 @@
+/// Settings and the server.
+namespace redline
+
+/// A setting from the environment, or `fallback`.
+pub fn env(name: str, fallback: str) -> str needs { std.sys.Env } {
+    std.sys.Env.var(name) ?? fallback.clone()
+}
+
+/// Serves the app on `HOST:PORT` until the process is stopped. On Linux this is Blood's `io_uring`
+/// loop. One process, one thread: every request runs to its end before the next one starts.
+pub fn serve() needs { http.App, std.sys.Env, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let host = env("HOST", "127.0.0.1")
+    let port = std.num.parse_u64(env("PORT", "3000")) ?? 3000
+    let addr = if host == "0.0.0.0" { http.ANY_ADDR } else { http.LOOPBACK }
+    std.sys.Stdio.eprintln("redline is listening on http://$host:$port")
+    try { http.serve_with(port.to_u16(), http.ServeOptions { addr }, { _ => .Continue })? } catch {
+        std.sys.IoError { path, kind } => fail std.sys.IoError { path: path.clone(), kind }
+        conflict => std.sys.Stdio.eprintln("two routes clash: ${std.text.show(conflict)}")
+    }
+}
+
+/// The text of an answer, for tests.
+pub fn body_text(res: http.Response) -> str {
+    match res.body {
+        .Text(text) => text.clone()
+        _ => ""
+    }
+}
