@@ -121,3 +121,18 @@ test('the stylesheet is served', async () => {
   assert.equal(res.status, 200)
   assert.match(res.headers.get('content-type'), /^text\/css/)
 })
+
+// All other checks passed while one query read 500,000 posts per page. The seed is big on purpose.
+test('no page takes more than 50 ms with 500,000 posts', async () => {
+  const list = await (await get('/web/posts')).text()
+  for (const path of ['/web/posts', list.match(/\/web\/posts\/\d+/)[0], list.match(/\/web\/users\/[^"]+/)[0], '/feed']) {
+    const times = []
+    for (let i = 0; i < 5; i++) {
+      const start = performance.now()
+      await (await get(path)).text()
+      times.push(performance.now() - start)
+    }
+    const typical = times.sort((a, b) => a - b)[2]
+    assert.ok(typical < 50, `${path} took ${typical.toFixed(0)} ms`)
+  }
+})
