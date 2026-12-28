@@ -39,3 +39,10 @@ Vlad picked it on the first night, before anything was public. It replaces the w
 
 - "Blood on Rails" lost because [another project](https://github.com/HarryMattocks/blood-on-rails) already has that name.
 - The package is called `tracks`, because it is typed on almost every line: `tracks.render(...)`.
+
+## blood-on-rails is not in the benchmark
+- We tried it on `apps/rails` (its commit `0a1510e`, Blood 0.0.25, arm64). It booted our app and then
+  left every route to Rails: the pages use `rescue_from`, the API uses `ActionController::API`. Without `rescue_from` the next
+  reasons were a query with extra columns, a regular expression and `fields`.
+- **Rewriting our Rails app until it compiles** lost, because then it is no longer the same app. Its own README says what
+  compiles today, and it shows large speedups for apps that fit.
