@@ -99,16 +99,32 @@ async function load(app, args) {
   return r
 }
 
-function quiet() {
-  const others = docker('ps', '--format', '{{.Names}}').split('\n').filter(n => n && !n.startsWith('bench-'))
-  if (others.length && !process.env.NOISY) throw `other containers are running: ${others.join(' ')}. NOISY=1 runs anyway and marks the results.`
-  return { load: +loadavg()[0].toFixed(1), ...(others.length && { noisy: others.length }) }
+const others = () => docker('ps', '--format', '{{.Names}}').split('\n').filter(n => n && !n.startsWith('bench-'))
+
+// Waits until no other container runs. NOISY=1 doesn't wait and marks the results.
+async function quiet() {
+  if (SERVER) return { server: 'real' }
+  if (process.env.NOISY) return { load: +loadavg()[0].toFixed(1), noisy: others().length }
+  for (let said = false; others().length; said = true) {
+    if (!said) console.log(`waiting for other containers to finish: ${others().join(' ')}`)
+    await sleep(20000)
+  }
+  return { load: +loadavg()[0].toFixed(1) }
+}
+
+// Runs once in peace: a run that another container joined is thrown away.
+async function inPeace(app, args) {
+  for (;;) {
+    const machine = await quiet()
+    const r = await load(app, args.map(String))
+    if (SERVER || process.env.NOISY || !others().length) return { ...machine, ...r }
+    console.log('disturbed, again')
+  }
 }
 
 async function probe(kind, app, workload, users, extra = {}) {
-  const machine = SERVER ? { server: 'real' } : quiet()
-  const r = await load(app, ['-users', users, '-warm', WARM, '-ramp', RAMP, '-hold', extra.hold ?? HOLD, ...(workload === 'pages' ? ['-pages'] : [])].map(String))
-  const row = { at: new Date().toISOString(), kind, app, workload, users, ...extra, ...machine, ...r }
+  const r = await inPeace(app, ['-users', users, '-warm', WARM, '-ramp', RAMP, '-hold', extra.hold ?? HOLD, ...(workload === 'pages' ? ['-pages'] : [])])
+  const row = { at: new Date().toISOString(), kind, app, workload, users, ...extra, ...r }
   mkdirSync(results.replace(/\/[^/]*$/, ''), { recursive: true })
   appendFileSync(results, JSON.stringify(row) + '\n')
   console.log(`${row.at.slice(11, 19)} ${app} ${workload} ${users}: ${r.pass ? 'pass' : 'FAIL'} p95 ${r.p95} p99 ${r.p99} ms, ${r.rps}/s, errors ${((r.error_rate ?? 1) * 100).toFixed(2)}%, cpu ${r.server_cpu}, ${r.server_mb}+${r.kernel_mb} MB, generator ${r.loadgen_cpus} cpus ${r.loadgen_late} ms late ${r.loadgen_limited ? 'GENERATOR AT ITS LIMIT ' : ''}${r.why?.join('; ') ?? r.error ?? ''}`)
@@ -153,7 +169,7 @@ else if (cmd === 'rounds') {
 } else if (cmd === 'k6') {
   const users = Number(w)
   await probe('k6-ours', a, 'api', users, { hold: '60s' })
-  const machine = SERVER ? { server: 'real' } : quiet()
+  const machine = await quiet()
   await start(a)
   // The challenge's own script, unchanged.
   const out = execFileSync('docker', ['run', '--rm', '--name', 'bench-loadgen', '--network', 'container:bench-server', '--cpuset-cpus', '1-3',
@@ -165,9 +181,8 @@ else if (cmd === 'rounds') {
 } else if (cmd === 'flat') {
   for (let round = 1; round <= Number(w ?? 5); round++)
     for (const [app, path] of shuffle(a.split(',').flatMap(app => (apps[app].pages ? ['/feed', '/posts/123456', '/web/posts'] : ['/feed', '/posts/123456']).map(p => [app, p])))) {
-      const machine = SERVER ? { server: 'real' } : quiet()
-      const r = await load(app, ['-flat', '32', '-path', path, '-want', path === '/web/posts' ? '</html>' : '"like_count":', '-hold', '10s'])
-      appendFileSync(results, JSON.stringify({ at: new Date().toISOString(), kind: 'flat', app, path, round, ...machine, ...r }) + '\n')
+      const r = await inPeace(app, ['-flat', '32', '-path', path, '-want', path === '/web/posts' ? '</html>' : '"like_count":', '-hold', '10s'])
+      appendFileSync(results, JSON.stringify({ at: new Date().toISOString(), kind: 'flat', app, path, round, ...r }) + '\n')
       console.log(`${app} ${path}: ${r.rps}/s p95 ${r.p95} ms, ${r.server_us} us each, errors ${r.failed + r.wrong}, generator ${r.loadgen_cpus} cpus`)
     }
 } else if (cmd === 'table') {
