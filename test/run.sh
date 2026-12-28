@@ -5,7 +5,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 app="${1:-$here/../bin/feed}"
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/redline-test.XXXXXX")"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/tracks-test.XXXXXX")"
 pids=()
 trap 'kill "${pids[@]}" 2>/dev/null; rm -rf "$tmp"' EXIT
 

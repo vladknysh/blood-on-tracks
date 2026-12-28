@@ -1,9 +1,9 @@
 /// Validations. A model collects its errors, and an empty list means the record is good:
 ///
-///     let errors = redline.Errors.new()
+///     let errors = tracks.Errors.new()
 ///     errors.presence("Body", body)
 ///     errors.length("Body", body, 500)
-namespace redline
+namespace tracks
 
 @derive(Eq, Show)
 pub struct Errors {

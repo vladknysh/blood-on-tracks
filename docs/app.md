@@ -1,6 +1,6 @@
 # The demo app: feed
 
-One small app, written twice: in Rails 8 (`apps/rails`) and in redline (`examples/feed`).
+One small app, written twice: in Rails 8 (`apps/rails`) and in Blood on Tracks (`examples/feed`).
 This page is the contract. `test/app.test.mjs` checks it against either app over HTTP.
 
 The database and the JSON API come from Arjay McCandless's

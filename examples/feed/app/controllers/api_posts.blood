@@ -9,9 +9,9 @@ struct Degraded { status: str, db: str, error: str }
 pub fn health(config: feed.Config) -> http.Response needs { sql.Db, std.sys.Clock } {
     try {
         let _ = sql"SELECT 1".scalar<i64>()?
-        redline.json(200, HealthBody { status: "ok", db: "ok", uptime_s: (std.sys.Clock.now() - config.started) / 1_000_000_000 })
+        tracks.json(200, HealthBody { status: "ok", db: "ok", uptime_s: (std.sys.Clock.now() - config.started) / 1_000_000_000 })
     } catch {
-        e => redline.json(503, Degraded { status: "degraded", db: "unreachable", error: std.text.show(e) })
+        e => tracks.json(503, Degraded { status: "degraded", db: "unreachable", error: std.text.show(e) })
     }
 }
 
@@ -24,11 +24,11 @@ struct Many { posts: Vec<feed.Post> }
 struct One { post: feed.Post }
 
 pub fn index() -> http.Response needs { sql.Db } fails { sql.Error } {
-    redline.json(200, Many { posts: feed.Post.newest()? })
+    tracks.json(200, Many { posts: feed.Post.newest()? })
 }
 
 pub fn show(req: http.Request) -> http.Response needs { sql.Db } fails { sql.Error, http.Answered } {
-    redline.json(200, One { post: feed.Post.find(post_id(req)?)? })
+    tracks.json(200, One { post: feed.Post.find(post_id(req)?)? })
 }
 
 pub fn create(req: http.Request, config: feed.Config) -> http.Response needs { sql.Db, std.sys.Clock } fails { sql.Error, http.Answered } {
@@ -42,12 +42,12 @@ pub fn create(req: http.Request, config: feed.Config) -> http.Response needs { s
     }
     let body = text.trim()
     if body.is_empty() { return feed.api.error(400, "body is required") }
-    if redline.char_count(body) > feed.MAX_BODY { return feed.api.error(400, "body must be at most 500 characters") }
-    redline.json(201, One { post: feed.Post.create(user.id, user.username, body)? })
+    if tracks.char_count(body) > feed.MAX_BODY { return feed.api.error(400, "body must be at most 500 characters") }
+    tracks.json(201, One { post: feed.Post.create(user.id, user.username, body)? })
 }
 
 pub fn post_id(req: http.Request) -> i64 fails { http.Answered } {
-    redline.id_param(req, "id") ?? fail http.Answered { answer: feed.api.error(400, "invalid post id") }
+    tracks.id_param(req, "id") ?? fail http.Answered { answer: feed.api.error(400, "invalid post id") }
 }
 
 namespace feed.api.likes
@@ -59,5 +59,5 @@ pub fn create(req: http.Request, config: feed.Config) -> http.Response needs { s
     let user = feed.api.authenticate(req, config)?
     let post_id = feed.api.posts.post_id(req)?
     let first = feed.Post.like(post_id, user.id)?
-    redline.json(if first { 201 } else { 200 }, Liked { liked: true, already_liked: !first, post_id })
+    tracks.json(if first { 201 } else { 200 }, Liked { liked: true, already_liked: !first, post_id })
 }

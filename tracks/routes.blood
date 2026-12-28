@@ -3,7 +3,7 @@
 ///     r.get("/posts/{id}", .PostsShow)
 ///
 /// The app's `call` function then matches on the enum, so an action without code doesn't compile.
-namespace redline
+namespace tracks
 
 pub struct Route<A> {
     pub method: http.Method

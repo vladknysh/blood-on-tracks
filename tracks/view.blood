@@ -1,5 +1,5 @@
 /// Small view helpers. Views are functions that return `html"..."`, which escapes every value.
-namespace redline
+namespace tracks
 
 /// "1 like", "2 likes".
 pub fn pluralize(n: i64, one: str) -> str { if n == 1 { "1 $one" } else { "$n ${one}s" } }

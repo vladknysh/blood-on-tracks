@@ -22,7 +22,7 @@ pub fn post_card(p: feed.Post) -> html.Html {
     html"""
     <article class="post" id="post_${p.id}">
     <p class="body"><a href="/web/posts/${p.id}">${p.body}</a></p>
-    <p class="meta"><a href="/web/users/${p.author}">${p.author}</a> <time datetime="${p.created_at}">${p.created_at}</time> <span class="likes">${redline.pluralize(p.like_count, "like")}</span></p>
+    <p class="meta"><a href="/web/users/${p.author}">${p.author}</a> <time datetime="${p.created_at}">${p.created_at}</time> <span class="likes">${tracks.pluralize(p.like_count, "like")}</span></p>
     </article>
     """
 }
@@ -40,13 +40,13 @@ pub fn not_found() -> html.Html { layout("Not found", html"<h1>Not found</h1>") 
 
 pub fn users_show(user: feed.User, count: i64, posts: Vec<feed.Post>) -> html.Html {
     let cards = [post_card(p) for p in posts]
-    layout(user.username, html"<h1>${user.username}</h1><p class=\"count\">${redline.pluralize(count, "post")}</p><section class=\"posts\">$cards</section>")
+    layout(user.username, html"<h1>${user.username}</h1><p class=\"count\">${tracks.pluralize(count, "post")}</p><section class=\"posts\">$cards</section>")
 }
 
-pub fn posts_new(errors: redline.Errors, username: str, body: str) -> html.Html {
+pub fn posts_new(errors: tracks.Errors, username: str, body: str) -> html.Html {
     layout("New post", html"""
     <h1>New post</h1>
-    ${redline.error_list(errors)}
+    ${tracks.error_list(errors)}
     <form action="/web/posts" method="post">
     <label for="post_username">Username</label>
     <input type="text" name="post[username]" id="post_username" value="$username">

@@ -8,7 +8,7 @@ struct UsernameClaim { username: str }
 @derive(std.Json)
 struct ErrorBody { error: str }
 
-pub fn error(status: u16, message: str) -> http.Response { redline.json(status, ErrorBody { error: message.clone() }) }
+pub fn error(status: u16, message: str) -> http.Response { tracks.json(status, ErrorBody { error: message.clone() }) }
 
 /// The signed-in user. Without a good token it fails with a 401 answer, which ends the action like a
 /// `before_action` that renders. The signature is checked on every request.
@@ -21,7 +21,7 @@ pub fn authenticate(req: http.Request, config: feed.Config) -> CurrentUser needs
     let token = try { verify(bearer, checks, config)? } catch {
         _ => fail http.Answered { answer: error(401, "invalid or expired token") }
     }
-    let id = redline.positive_int(token.claims.sub ?? "")
+    let id = tracks.positive_int(token.claims.sub ?? "")
     let named = (try std.json.decode<UsernameClaim>(token.payload_json)).ok()
     if id is .Some(id) && named is .Some(named) { return CurrentUser { id, username: named.username.clone() } }
     fail http.Answered { answer: error(401, "invalid token payload") }

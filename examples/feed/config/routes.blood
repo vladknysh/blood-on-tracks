@@ -15,8 +15,8 @@ pub enum Action {
     WebUsersShow
 }
 
-pub fn routes() -> redline.Routes<Action> {
-    let r = redline.Routes.new<Action>()
+pub fn routes() -> tracks.Routes<Action> {
+    let r = tracks.Routes.new<Action>()
     // The JSON API of the $12 Server Challenge.
     r.get("/health", .Health)
     r.get("/feed", .FeedShow)
@@ -42,7 +42,7 @@ fn call(action: Action, req: http.Request, config: Config) -> http.Response need
         .PostsShow => api.posts.show(req)?
         .PostsCreate => api.posts.create(req, config)?
         .LikesCreate => api.likes.create(req, config)?
-        .Root => redline.redirect_to("/web/posts", 302)
+        .Root => tracks.redirect_to("/web/posts", 302)
         .Stylesheet => http.Response.text(200, STYLESHEET.clone()).with_content_type("text/css; charset=utf-8")
         .WebPostsIndex => web.posts.index()?
         .WebPostsNew => web.posts.new()

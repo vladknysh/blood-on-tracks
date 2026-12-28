@@ -1,6 +1,6 @@
 /// What controllers use to answer: `render`, `json`, `redirect_to`, form values, and the check that
 /// a form came from our own pages.
-namespace redline
+namespace tracks
 
 pub fn render(status: u16, move page: html.Html) -> http.Response { http.Response.html(status, move page) }
 

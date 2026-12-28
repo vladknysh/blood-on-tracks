@@ -7,7 +7,7 @@ pub struct Config {
 
 /// The app: its routes, and what happens to a request.
 pub layer App(move config: Config): http.App needs { sql.Db, std.sys.Clock } {
-    let table: redline.Routes<Action> = routes()
+    let table: tracks.Routes<Action> = routes()
 
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { table.install(mut b)? }
 
@@ -23,17 +23,17 @@ pub layer App(move config: Config): http.App needs { sql.Db, std.sys.Clock } {
 
 /// `rescue_from ActiveRecord::RecordNotFound`, for pages and for the API.
 fn not_found(req: http.Request) -> http.Response {
-    if req.path().starts_with("/web/") { return redline.render(404, views.not_found()) }
+    if req.path().starts_with("/web/") { return tracks.render(404, views.not_found()) }
     api.error(404, if req.match_status == 200 { "post not found" } else { "not found" })
 }
 
 pub fn main() -> u8 {
     provide { std.sys.Host } {
-        let secret = redline.env("JWT_SECRET", "development-only-secret")
+        let secret = tracks.env("JWT_SECRET", "development-only-secret")
         let config = Config { hmac: std.crypto.HmacSha256.new(secret), started: std.sys.Clock.now() }
         try {
-            provide { sql.sqlite.Open(redline.env("SQLITE_PATH", "feed.db"), .{}), App(move config) } {
-                redline.serve()?
+            provide { sql.sqlite.Open(tracks.env("SQLITE_PATH", "feed.db"), .{}), App(move config) } {
+                tracks.serve()?
                 0
             }
         } catch {

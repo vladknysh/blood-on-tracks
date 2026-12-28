@@ -15,7 +15,7 @@ test "the list shows an escaped post" {
         sql.exec_script(SCHEMA)?
         let page = http.call(.Get, "/web/posts")
         assert page.status == 200
-        assert redline.body_text(page).contains("hello &lt;b&gt;")
+        assert tracks.body_text(page).contains("hello &lt;b&gt;")
         assert http.call(.Get, "/web/posts/2").status == 404
     }
 }

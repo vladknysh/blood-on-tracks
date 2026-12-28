@@ -1,5 +1,5 @@
 /// Settings and the server.
-namespace redline
+namespace tracks
 
 /// A setting from the environment, or `fallback`.
 pub fn env(name: str, fallback: str) -> str needs { std.sys.Env } {
@@ -12,7 +12,7 @@ pub fn serve() needs { http.App, std.sys.Env, std.sys.Net, std.sys.Poll, std.sys
     let host = env("HOST", "127.0.0.1")
     let port = std.num.parse_u64(env("PORT", "3000")) ?? 3000
     let addr = if host == "0.0.0.0" { http.ANY_ADDR } else { http.LOOPBACK }
-    std.sys.Stdio.eprintln("redline is listening on http://$host:$port")
+    std.sys.Stdio.eprintln("Blood on Tracks is listening on http://$host:$port")
     try { http.serve_with(port.to_u16(), http.ServeOptions { addr }, { _ => .Continue })? } catch {
         std.sys.IoError { path, kind } => fail std.sys.IoError { path: path.clone(), kind }
         conflict => std.sys.Stdio.eprintln("two routes clash: ${std.text.show(conflict)}")

@@ -1,6 +1,6 @@
 namespace feed.web.users
 
 pub fn show(req: http.Request) -> http.Response needs { sql.Db } fails { sql.Error } {
-    let .Some(user) = feed.User.find_by_username(redline.param(req, "username"))? else { fail sql.Error.NotFound }
-    redline.render(200, feed.views.users_show(user, user.posts_count()?, user.newest_posts()?))
+    let .Some(user) = feed.User.find_by_username(tracks.param(req, "username"))? else { fail sql.Error.NotFound }
+    tracks.render(200, feed.views.users_show(user, user.posts_count()?, user.newest_posts()?))
 }

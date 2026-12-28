@@ -1,6 +1,6 @@
 /// A small web framework for Blood that feels like Rails.
 Package {
-    name: "redline"
+    name: "tracks"
     version: "0.1.0"
     src: "."
     caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]

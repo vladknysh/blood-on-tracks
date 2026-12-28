@@ -32,3 +32,10 @@ What was chosen, what else was possible, and why the others lost.
 ## JWT signature checked by the app
 - **Chosen:** `jwt.verify_with` and `std.crypto`.
 - **`jwt.VerifyingKey.hs256`:** refuses keys under 32 bytes, and the challenge's secret has 23.
+
+## The name: Blood on Tracks
+
+Vlad picked it on the first night, before anything was public. It replaces the working name "redline", which said nothing about Rails.
+
+- "Blood on Rails" lost because two projects already use it: [blood-on-rails](https://github.com/HarryMattocks/blood-on-rails) and [Vein](https://github.com/igbanam/vein), which also describes itself that way.
+- The package is called `tracks`, because it is typed on almost every line: `tracks.render(...)`.
