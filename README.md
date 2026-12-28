@@ -1,0 +1,86 @@
+# Blood on Tracks
+
+A small web framework that feels like Rails, written in [Blood](https://github.com/anomalyco/blood).
+
+> [!WARNING]
+> This is an experiment. Don't use it in production or with real passwords.
+> Blood is early pre-alpha, its cryptography and TLS are unaudited, its ownership checker has known gaps,
+> and its own SQLite engine is new.
+
+It exists for two reasons:
+
+1. **To be small.** You can read the whole framework in an evening.
+2. **To ask one question in public, with a test anyone can run again:** how many people can one cheap server hold,
+   with Rails, with this, and with others?
+
+AI agents write the code here. A person, Vlad, directs them. The [build log](docs/log.md) has the wrong turns too.
+
+## Start
+
+You need [Blood](https://github.com/anomalyco/blood) 0.0.26 and Docker for the benchmark.
+
+```sh
+git clone https://github.com/vladknysh/blood-on-tracks && cd blood-on-tracks
+blood test examples/feed tracks
+blood build feed.main -o bin/feed
+```
+
+The demo app is a feed with posts and likes. It uses the database of the $12 Server Challenge (50,000 users, 500,000 posts,
+2 million likes), which takes a minute to build:
+
+```sh
+git clone https://github.com/arjaythedev/twelve-dollar-server-challenge ../challenge
+(cd ../challenge/seed && bash make-seed.sh) && cp ../challenge/seed/feed.db feed.db
+./bin/feed                       # http://localhost:3000
+```
+
+## What it looks like
+
+A route names an action. If an action has no code, the app doesn't compile.
+
+```blood
+r.get("/web/posts/{id}", .WebPostsShow)
+```
+
+A controller:
+
+```blood
+pub fn show(req: http.Request) -> http.Response needs { sql.Db } fails { sql.Error } {
+    let .Some(id) = tracks.id_param(req, "id") else { fail sql.Error.NotFound }
+    tracks.render(200, feed.views.posts_show(feed.Post.find(id)?))
+}
+```
+
+A model is a struct with its SQL next to it. A view is a function, and it escapes every value by default.
+
+| Rails | Here |
+|---|---|
+| `config/routes.rb` | [`config/routes.blood`](examples/feed/config/routes.blood) |
+| `app/models/post.rb` | [`app/models/post.blood`](examples/feed/app/models/post.blood) |
+| `app/controllers/web/posts_controller.rb` | [`app/controllers/web/posts.blood`](examples/feed/app/controllers/web/posts.blood) |
+| `app/views/web/posts/*.erb` | [`app/views/posts.blood`](examples/feed/app/views/posts.blood) |
+| the `rails` gem | [`tracks/`](tracks) |
+
+The same app in real Rails 8 is in [`apps/rails`](apps/rails). One set of tests checks both.
+
+## Benchmark
+
+Not measured yet. The numbers will be here with their limits, and also if we lose.
+
+## What Rails does that this doesn't
+
+Active Record's query builder, associations you can chain, callbacks, sessions, cookies, sign-in, background jobs, mail,
+file uploads, WebSockets, caching, translations, an asset pipeline, other databases, code reloading, thousands of gems and
+20 years of fixed bugs. So any speed difference is partly the language and partly doing less.
+
+## Other projects
+
+- [Vein](https://github.com/igbanam/vein) is a Rails-like framework in Blood with far more in it: generators, jobs, mail,
+  live pages, sign-in. If you want to build something in Blood, look at Vein first.
+- [blood-on-rails](https://github.com/HarryMattocks/blood-on-rails) compiles the Rails app you already have.
+- The benchmark's app, data and user behaviour come from Arjay McCandless's
+  [$12 Server Challenge](https://github.com/arjaythedev/twelve-dollar-server-challenge) and
+  [his videos](https://www.youtube.com/channel/UCdSsl5RM4Tne4MhDRz2HjWw).
+- [Rails](https://rubyonrails.org), which all of this looks up to.
+
+MIT license.

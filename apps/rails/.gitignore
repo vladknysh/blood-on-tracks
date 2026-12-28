@@ -1,0 +1,6 @@
+/.bundle
+/log
+/tmp
+/vendor/bundle
+# The repo root ignores bin/, but here it holds source.
+!/bin/

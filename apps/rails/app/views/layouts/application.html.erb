@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title><%= yield :title %> - Feed</title>
+<link rel="stylesheet" href="/feed.css">
+</head>
+<body>
+<header><%= link_to "Feed", web_posts_path %> <%= link_to "New post", new_web_post_path %></header>
+<main><%= yield %></main>
+</body>
+</html>

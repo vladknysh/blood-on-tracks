@@ -37,5 +37,5 @@ What was chosen, what else was possible, and why the others lost.
 
 Vlad picked it on the first night, before anything was public. It replaces the working name "redline", which said nothing about Rails.
 
-- "Blood on Rails" lost because two projects already use it: [blood-on-rails](https://github.com/HarryMattocks/blood-on-rails) and [Vein](https://github.com/igbanam/vein), which also describes itself that way.
+- "Blood on Rails" lost because [another project](https://github.com/HarryMattocks/blood-on-rails) already has that name.
 - The package is called `tracks`, because it is typed on almost every line: `tracks.render(...)`.

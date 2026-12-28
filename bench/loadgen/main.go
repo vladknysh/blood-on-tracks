@@ -1,0 +1,436 @@
+// The load generator: one goroutine is one person browsing the feed, with time to read.
+//
+// It follows bench/load.js of the $12 Server Challenge (MIT, Arjay McCandless) step by step:
+// list, read 3-7 s, open a post, read 3-8 s, like it (15%), write a post (2%), rest 5-15 s.
+// We need our own because k6 can't hold tens of thousands of users in this machine's memory.
+// bench/README.md shows the two side by side.
+//
+//	loadgen -url http://box:3000 -users 5000 -ramp 20s -hold 60s             his API
+//	loadgen -url http://box:3000 -users 5000 -pages                          the same visit on HTML pages
+//	loadgen -url http://box:3000 -flat 64 -path /feed -hold 10s              raw requests per second
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"math"
+	"math/rand/v2"
+	"net"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+var (
+	target  = flag.String("url", "http://127.0.0.1:3000", "server")
+	from    = flag.Int("from", 1, "connect from this many addresses, 127.0.0.1 and up: one address has at most 64k ports")
+	users   = flag.Int("users", 100, "people browsing at once")
+	ramp    = flag.Duration("ramp", 20*time.Second, "time to reach all users")
+	hold    = flag.Duration("hold", 60*time.Second, "measured time after the ramp")
+	pages   = flag.Bool("pages", false, "browse the HTML pages, not the JSON API")
+	flat    = flag.Int("flat", 0, "no users: this many connections sending -path as fast as they can")
+	path    = flag.String("path", "/feed", "path for -flat")
+	want    = flag.String("want", "", "text every -flat answer must contain")
+	tokenAt = flag.String("tokens", "tokens.json", "the challenge's seed/tokens.json")
+)
+
+type token struct{ Username, Token string }
+
+// ---- latency: buckets 1% apart, from 10 µs to over a minute
+
+const buckets = 1700
+
+type hist struct{ n [buckets]atomic.Int64 }
+
+func (h *hist) add(d time.Duration) {
+	us := max(float64(d.Microseconds()), 10)
+	h.n[min(int(math.Log(us/10)/math.Log(1.01)), buckets-1)].Add(1)
+}
+func (h *hist) count() (n int64) {
+	for i := range h.n {
+		n += h.n[i].Load()
+	}
+	return
+}
+func (h *hist) ms(q float64) float64 {
+	need, seen := int64(math.Ceil(q*float64(h.count()))), int64(0)
+	for i := range h.n {
+		if seen += h.n[i].Load(); seen >= need && seen > 0 {
+			return math.Round(10*math.Pow(1.01, float64(i+1))) / 1000
+		}
+	}
+	return 0
+}
+
+var (
+	all       hist
+	byName    sync.Map // name -> *hist
+	failed    atomic.Int64
+	wrong     atomic.Int64 // answered, but not with the content we asked for
+	reasons   sync.Map     // first few failures, by text
+	late      hist         // how late our own timers fire: high means the generator is the limit
+	measuring atomic.Bool
+)
+
+func fail(why string) {
+	if !measuring.Load() {
+		return
+	}
+	n, _ := reasons.LoadOrStore(why, new(atomic.Int64))
+	n.(*atomic.Int64).Add(1)
+}
+
+// ---- a small HTTP/1.1 client with one kept-alive connection per person
+
+type client struct {
+	host, addr string
+	from       net.Addr
+	conn       net.Conn
+}
+
+var readers = sync.Pool{New: func() any { return bufio.NewReaderSize(nil, 16<<10) }}
+
+type answer struct {
+	status   int
+	body     []byte
+	location string
+}
+
+func (c *client) do(name, method, path, headers, body string) (answer, bool) {
+	a, took, err := c.send(method, path, headers, body)
+	if err != nil {
+		if c.conn != nil {
+			c.conn.Close()
+			c.conn = nil
+		}
+	}
+	ok := err == nil && a.status < 400
+	if measuring.Load() {
+		if err == nil {
+			all.add(took)
+			h, _ := byName.LoadOrStore(name, new(hist))
+			h.(*hist).add(took)
+		} else {
+			all.add(10 * time.Second) // a lost request counts as the slowest one, not as nothing
+		}
+		if !ok {
+			failed.Add(1)
+			if err != nil {
+				var ne net.Error
+				if errors.As(err, &ne) && ne.Timeout() {
+					fail("timeout")
+				} else {
+					fail(err.Error())
+				}
+			} else {
+				fail(fmt.Sprint(name, " answered ", a.status))
+			}
+		}
+	}
+	return a, ok
+}
+
+func (c *client) send(method, path, headers, body string) (a answer, took time.Duration, err error) {
+	fresh := c.conn == nil
+	if fresh {
+		if c.conn, err = (&net.Dialer{Timeout: 10 * time.Second, LocalAddr: c.from}).Dial("tcp", c.addr); err != nil {
+			c.conn = nil
+			return
+		}
+	}
+	req := method + " " + path + " HTTP/1.1\r\nHost: " + c.host + "\r\nUser-Agent: loadgen\r\n" + headers
+	if method != "GET" {
+		req += "Content-Length: " + strconv.Itoa(len(body)) + "\r\n"
+	}
+	start := time.Now()
+	c.conn.SetDeadline(start.Add(10 * time.Second))
+	r := readers.Get().(*bufio.Reader)
+	r.Reset(c.conn)
+	defer readers.Put(r)
+	if _, err = io.WriteString(c.conn, req+"\r\n"+body); err == nil {
+		_, err = r.Peek(1)
+	}
+	if err != nil && !fresh && (errors.Is(err, io.EOF) || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)) {
+		// The server closed an idle connection. Browsers open a new one and ask again.
+		c.conn.Close()
+		c.conn = nil
+		return c.send(method, path, headers, body)
+	}
+	if err != nil {
+		return
+	}
+	a, keep, err := read(r)
+	took = time.Since(start)
+	if err == nil && !keep {
+		c.conn.Close()
+		c.conn = nil
+	}
+	return a, took, err
+}
+
+func read(r *bufio.Reader) (a answer, keep bool, err error) {
+	line, err := r.ReadSlice('\n')
+	if err != nil {
+		return
+	}
+	if len(line) < 12 {
+		return a, false, errors.New("bad status line")
+	}
+	if a.status, err = strconv.Atoi(string(line[9:12])); err != nil {
+		return
+	}
+	size, chunked := -1, false
+	keep = true
+	for {
+		if line, err = r.ReadSlice('\n'); err != nil {
+			return
+		}
+		line = bytes.TrimRight(line, "\r\n")
+		if len(line) == 0 {
+			break
+		}
+		k, v, _ := bytes.Cut(line, []byte(":"))
+		v = bytes.TrimSpace(v)
+		switch {
+		case bytes.EqualFold(k, []byte("content-length")):
+			size, err = strconv.Atoi(string(v))
+		case bytes.EqualFold(k, []byte("transfer-encoding")):
+			chunked = bytes.EqualFold(v, []byte("chunked"))
+		case bytes.EqualFold(k, []byte("connection")):
+			keep = !bytes.EqualFold(v, []byte("close"))
+		case bytes.EqualFold(k, []byte("location")):
+			a.location = string(v)
+		}
+		if err != nil {
+			return
+		}
+	}
+	if !chunked {
+		a.body = make([]byte, max(size, 0))
+		_, err = io.ReadFull(r, a.body)
+		return
+	}
+	for {
+		if line, err = r.ReadSlice('\n'); err != nil {
+			return
+		}
+		n, e := strconv.ParseInt(string(bytes.TrimSpace(line)), 16, 32)
+		if e != nil {
+			return a, false, e
+		}
+		part := make([]byte, n+2)
+		if _, err = io.ReadFull(r, part); err != nil || n == 0 {
+			return
+		}
+		a.body = append(a.body, part[:n]...)
+	}
+}
+
+// ---- what a person does
+
+func between(lo, hi float64) time.Duration {
+	return time.Duration((lo + rand.Float64()*(hi-lo)) * float64(time.Second))
+}
+
+func (c *client) rest(stop <-chan struct{}, d time.Duration) bool {
+	due := time.Now().Add(d)
+	t := time.NewTimer(d)
+	select {
+	case <-stop:
+		t.Stop()
+		return false
+	case <-t.C:
+		if measuring.Load() {
+			late.add(time.Since(due))
+		}
+		return true
+	}
+}
+
+var postID = regexp.MustCompile(`"id":(\d+)`)
+var postLink = regexp.MustCompile(`<a href="/web/posts/(\d+)">`)
+var userLink = regexp.MustCompile(`href="(/web/users/[^"]+)"`)
+
+func check(ok bool, what string) {
+	if !ok && measuring.Load() {
+		wrong.Add(1)
+		fail("wrong content: " + what)
+	}
+}
+
+func browse(c *client, me token, stop <-chan struct{}) {
+	auth := "Authorization: Bearer " + me.Token + "\r\nContent-Type: application/json\r\n"
+	for i := 0; ; i++ {
+		if i == 0 && !c.rest(stop, between(0, 5)) {
+			return
+		}
+		list, link := "/feed", postID
+		if *pages {
+			list, link = "/web/posts", postLink
+		}
+		a, ok := c.do("list", "GET", list, "", "")
+		if !ok {
+			if !c.rest(stop, between(3, 7)) {
+				return
+			}
+			continue
+		}
+		ids := link.FindAllSubmatch(a.body, -1)
+		check(len(ids) == 20, "the list doesn't have 20 posts")
+		if len(ids) == 0 {
+			ids = [][][]byte{{nil, []byte("1")}}
+		}
+		id := string(ids[rand.IntN(len(ids))][1])
+		if !c.rest(stop, between(3, 7)) {
+			return
+		}
+		note := fmt.Sprintf("%s says hi at %s (%d)", me.Username, time.Now().UTC().Format(time.RFC3339Nano), i)
+		if *pages {
+			a, ok = c.do("post", "GET", "/web/posts/"+id, "", "")
+			check(!ok || bytes.Contains(a.body, []byte(`id="post_`+id+`"`)) && bytes.HasSuffix(bytes.TrimSpace(a.body), []byte("</html>")), "not the post's page")
+			if !c.rest(stop, between(3, 8)) {
+				return
+			}
+			if rand.Float64() < 0.15 {
+				if u := userLink.FindSubmatch(a.body); u != nil {
+					a, ok = c.do("user", "GET", string(u[1]), "", "")
+					check(!ok || bytes.Contains(a.body, []byte(`<p class="count">`)), "not the user's page")
+				}
+			}
+			if rand.Float64() < 0.02 {
+				c.do("form", "GET", "/web/posts/new", "", "")
+				a, ok = c.do("create", "POST", "/web/posts", "Content-Type: application/x-www-form-urlencoded\r\nSec-Fetch-Site: same-origin\r\nOrigin: http://"+c.host+"\r\n",
+					"post%5Busername%5D="+me.Username+"&post%5Bbody%5D="+strings.ReplaceAll(note, " ", "+"))
+				check(!ok || a.status == 303, "the form wasn't accepted")
+				if at := strings.Index(a.location, "/web/posts/"); ok && at >= 0 {
+					a, ok = c.do("post", "GET", a.location[at:], "", "")
+					check(!ok || bytes.Contains(a.body, []byte(me.Username+" says hi")), "the new post isn't there")
+				}
+			}
+		} else {
+			a, ok = c.do("post", "GET", "/posts/"+id, "", "")
+			check(!ok || bytes.HasPrefix(a.body, []byte(`{"post":{"id":`+id+`,`)), "not the post we asked for")
+			if !c.rest(stop, between(3, 8)) {
+				return
+			}
+			if rand.Float64() < 0.15 {
+				a, ok = c.do("like", "POST", "/posts/"+id+"/like", auth, "")
+				check(!ok || bytes.HasPrefix(a.body, []byte(`{"liked":true`)), "the like wasn't stored")
+			}
+			if rand.Float64() < 0.02 {
+				a, ok = c.do("create", "POST", "/posts", auth, `{"body":"`+note+`"}`)
+				check(!ok || a.status == 201 && bytes.Contains(a.body, []byte(note)), "the new post wasn't returned")
+			}
+		}
+		if !c.rest(stop, between(5, 15)) {
+			return
+		}
+	}
+}
+
+func cpu() time.Duration {
+	var u syscall.Rusage
+	syscall.Getrusage(syscall.RUSAGE_SELF, &u)
+	return time.Duration(u.Utime.Nano() + u.Stime.Nano())
+}
+
+func main() {
+	flag.Parse()
+	host := strings.TrimPrefix(*target, "http://")
+	connect := func(i int) *client {
+		c := &client{host: host, addr: host}
+		if *from > 1 {
+			c.from = &net.TCPAddr{IP: net.IPv4(127, 0, 0, byte(1+i%*from))}
+		}
+		return c
+	}
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+
+	if *flat > 0 {
+		for i := range *flat {
+			wg.Go(func() {
+				c := connect(i)
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+						a, ok := c.do(*path, "GET", *path, "", "")
+						check(!ok || bytes.Contains(a.body, []byte(*want)), "missing "+*want)
+					}
+				}
+			})
+		}
+		time.Sleep(3 * time.Second)
+	} else {
+		var tokens []token
+		raw, err := os.ReadFile(*tokenAt)
+		if err == nil {
+			err = json.Unmarshal(raw, &tokens)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		start := time.Now()
+		for i := range *users {
+			time.Sleep(time.Until(start.Add(*ramp * time.Duration(i) / time.Duration(*users))))
+			wg.Go(func() { browse(connect(i), tokens[i%len(tokens)], stop) })
+		}
+		time.Sleep(5 * time.Second) // the last ones pick their first moment
+	}
+
+	measuring.Store(true)
+	fmt.Fprintln(os.Stderr, "hold") // bench.mjs reads the server's CPU and memory at these two lines
+	began, cpu0 := time.Now(), cpu()
+	time.Sleep(*hold)
+	measuring.Store(false)
+	fmt.Fprintln(os.Stderr, "done")
+	took, used := time.Since(began), cpu()-cpu0
+	close(stop)
+
+	n := all.count()
+	bad := failed.Load() + wrong.Load()
+	out := map[string]any{
+		"users": *users, "pages": *pages, "seconds": math.Round(took.Seconds()), "requests": n,
+		"rps": math.Round(float64(n) / took.Seconds()),
+		"p50": all.ms(.5), "p95": all.ms(.95), "p99": all.ms(.99),
+		"failed": failed.Load(), "wrong": wrong.Load(), "error_rate": float64(bad) / max(float64(n), 1),
+		"pass":         all.ms(.95) < 500 && all.ms(.99) < 1000 && float64(bad) < 0.01*float64(n) && n > 0,
+		"loadgen_cpus": math.Round(used.Seconds()/took.Seconds()*100) / 100,
+		"loadgen_late": late.ms(.99),
+	}
+	if *flat > 0 {
+		out["users"], out["flat"], out["path"] = 0, *flat, *path
+	}
+	kinds := map[string]any{}
+	byName.Range(func(k, v any) bool {
+		h := v.(*hist)
+		kinds[k.(string)] = map[string]any{"n": h.count(), "p50": h.ms(.5), "p95": h.ms(.95), "p99": h.ms(.99)}
+		return true
+	})
+	out["by"] = kinds
+	why := []string{}
+	reasons.Range(func(k, v any) bool {
+		why = append(why, fmt.Sprintf("%d x %s", v.(*atomic.Int64).Load(), k))
+		return true
+	})
+	slices.Sort(why)
+	out["why"] = why[:min(len(why), 8)]
+	json.NewEncoder(os.Stdout).Encode(out)
+	if *flat == 0 && !out["pass"].(bool) {
+		os.Exit(1)
+	}
+}

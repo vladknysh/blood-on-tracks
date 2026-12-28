@@ -1,0 +1,9 @@
+# Rails' own SQLite defaults already give WAL, synchronous=NORMAL and foreign_keys=ON.
+production:
+  adapter: sqlite3
+  database: <%= ENV["SQLITE_PATH"] %>
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 3) %>
+  timeout: 5000
+  pragmas:
+    mmap_size: 536870912 # 512 MiB, more than the whole database
+    cache_size: -16384 # 16 MiB per connection

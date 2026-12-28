@@ -1,0 +1,19 @@
+<% content_for :title, "New post" %>
+<h1>New post</h1>
+<% if @post.errors.any? %>
+<ul class="errors">
+<% @post.errors.full_messages.each do |message| %>
+<li><%= message %></li>
+<% end %>
+</ul>
+<% end %>
+<%# form_with always adds accept-charset, which the contract's form doesn't have. %>
+<form action="<%= web_posts_path %>" method="post">
+<%= fields model: @post do |form| %>
+<%= form.label :username %>
+<input type="text" name="<%= form.field_name(:username) %>" id="<%= form.field_id(:username) %>" value="<%= @post.username %>">
+<%= form.label :body %>
+<%= form.textarea :body %>
+<%= form.button "Post", name: nil %>
+<% end %>
+</form>

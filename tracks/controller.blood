@@ -2,9 +2,22 @@
 /// a form came from our own pages.
 namespace tracks
 
-pub fn render(status: u16, move page: html.Html) -> http.Response { http.Response.html(status, move page) }
+pub fn render(status: u16, move page: html.Html) -> http.Response {
+    with_security_headers(http.Response.html(status, move page))
+}
 
-pub fn json<T: std.Json>(status: u16, value: T) -> http.Response { http.Response.json(status, value) }
+pub fn json<T: std.Json>(status: u16, value: T) -> http.Response {
+    with_security_headers(http.Response.json(status, value))
+}
+
+/// The same five headers Rails sends by default.
+priv fn with_security_headers(move res: http.Response) -> http.Response {
+    (move res).with_header("x-frame-options", "SAMEORIGIN")
+        .with_header("x-xss-protection", "0")
+        .with_header("x-content-type-options", "nosniff")
+        .with_header("x-permitted-cross-domain-policies", "none")
+        .with_header("referrer-policy", "strict-origin-when-cross-origin")
+}
 
 /// `303 See Other`, so the browser follows a form post with a GET.
 pub fn redirect_to(path: str, status: u16 = 303) -> http.Response {

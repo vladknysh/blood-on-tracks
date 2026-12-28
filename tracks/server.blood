@@ -8,12 +8,14 @@ pub fn env(name: str, fallback: str) -> str needs { std.sys.Env } {
 
 /// Serves the app on `HOST:PORT` until the process is stopped. On Linux this is Blood's `io_uring`
 /// loop. One process, one thread: every request runs to its end before the next one starts.
+/// `MAX_CONNECTIONS` is how many may be open at once; the next one is closed right away.
 pub fn serve() needs { http.App, std.sys.Env, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
     let host = env("HOST", "127.0.0.1")
     let port = std.num.parse_u64(env("PORT", "3000")) ?? 3000
+    let max_conns = std.num.parse_u64(env("MAX_CONNECTIONS", "10000")) ?? 10000
     let addr = if host == "0.0.0.0" { http.ANY_ADDR } else { http.LOOPBACK }
     std.sys.Stdio.eprintln("Blood on Tracks is listening on http://$host:$port")
-    try { http.serve_with(port.to_u16(), http.ServeOptions { addr }, { _ => .Continue })? } catch {
+    try { http.serve_with(port.to_u16(), http.ServeOptions { addr, max_conns }, { _ => .Continue })? } catch {
         std.sys.IoError { path, kind } => fail std.sys.IoError { path: path.clone(), kind }
         conflict => std.sys.Stdio.eprintln("two routes clash: ${std.text.show(conflict)}")
     }

@@ -20,3 +20,12 @@ Times are Kyiv, 29 December 2026. AI agents write the code, Vlad directs.
 ## 01:20 A new name
 
 The working name was "redline". Vlad called it boring and picked **Blood on Tracks**. The package in code is `tracks`. Renaming cost a few minutes, because nothing was public yet.
+
+## 01:25 The same app in Rails
+- A second agent wrote it from the contract. It passes the same 42 + 17 checks. 268 lines of Ruby and config, 52 of ERB.
+- **Its biggest win was in the code, not the settings:** a regex on a route's segment turns off Rails' fast path helper,
+  and a list calls that helper 40 times. Without it `/web/posts` went from 1451 to 2245 requests per second. Threads,
+  allocator and SQLite settings were all within noise.
+- **Fairness fix on our side:** Rails sends five security headers with every answer. Now ours does too.
+- **Found before it hurt:** Blood's server closes the 10,001st connection by default. The benchmark would have shown a
+  "limit" that is only a setting. It is `MAX_CONNECTIONS` now.

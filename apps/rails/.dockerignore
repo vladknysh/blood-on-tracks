@@ -1,0 +1,7 @@
+.git
+.bundle
+Dockerfile
+README.md
+log
+tmp
+vendor/bundle

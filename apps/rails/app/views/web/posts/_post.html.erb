@@ -1,0 +1,4 @@
+<article class="post" id="<%= dom_id(post) %>">
+<p class="body"><a href="<%= web_post_path(post) %>"><%= post.body %></a></p>
+<p class="meta"><a href="<%= web_user_path(post.username) %>"><%= post.username %></a> <time datetime="<%= post.created_at %>"><%= post.created_at %></time> <span class="likes"><%= pluralize(post.like_count, "like", plural: "likes") %></span></p>
+</article>

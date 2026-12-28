@@ -1,0 +1,6 @@
+<% content_for :title, @user.username %>
+<h1><%= @user.username %></h1>
+<p class="count"><%= pluralize(@user.posts.count, "post", plural: "posts") %></p>
+<section class="posts">
+<%= render @posts %>
+</section>
