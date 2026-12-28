@@ -11,7 +11,7 @@
 //   node bench/bench.mjs table                                 the results as Markdown
 import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { loadavg } from 'node:os'
+import { availableParallelism, loadavg } from 'node:os'
 
 const here = import.meta.dirname
 const results = process.env.RESULTS ?? `${here}/results/runs.jsonl`
@@ -26,6 +26,10 @@ const apps = {
   fastify: { image: 'bench-fastify', env: {}, start: 40000 },
 }
 
+// On a real server: SERVER=root@1.2.3.4 runs the apps there over SSH, and this machine makes the load.
+const SERVER = process.env.SERVER
+const url = SERVER ? `http://${SERVER.split('@').at(-1)}:3000` : 'http://127.0.0.1:3000'
+const onServer = (...a) => docker(...(SERVER ? ['-H', `ssh://${SERVER}`] : []), ...a)
 const docker = (...a) => execFileSync('docker', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2 }
@@ -42,25 +46,31 @@ function setup() {
   build('bench-rails-metal', `${here}/others/rails-metal.Dockerfile`, `${challenge}/submissions/ruby-rails-tbsvttr`)
   build('bench-fastify', `${here}/others/fastify.Dockerfile`, `${challenge}/submissions/typescript-fastify-melroy89`)
   docker('run', '--rm', '-v', `${challenge}/seed:/from:ro`, '-v', 'bench-seed:/seed', 'alpine', 'cp', '/from/feed.db', '/from/tokens.json', '/seed/')
+  if (!SERVER) return
+  const sh = cmd => execFileSync('sh', ['-c', cmd], { stdio: 'inherit' })
+  sh(`docker save ${Object.values(apps).map(a => a.image).join(' ')} | gzip | ssh ${SERVER} docker load`)
+  sh(`gzip -c "${challenge}/seed/feed.db" | ssh ${SERVER} 'gunzip | docker run --rm -i -v bench-seed:/seed alpine sh -c "cat > /seed/feed.db"'`)
 }
 
 // The small server: 1 CPU, 2 GB, no swap, a fresh copy of the data. Everything else runs on the other CPUs.
+// A real server needs no limits, it is small.
+const limits = ['--cpuset-cpus', '0', '--cpus', '1', '--memory', '2g', '--memory-swap', '2g', '--sysctl', 'net.ipv4.ip_local_port_range=1024 65535']
 async function start(app) {
   stop()
-  docker('run', '--rm', '-v', 'bench-seed:/seed:ro', '-v', 'bench-data:/data', 'alpine', 'sh', '-c', 'rm -f /data/*; cp /seed/feed.db /data/feed.db; chmod -R 777 /data; sync')
+  onServer('run', '--rm', '-v', 'bench-seed:/seed:ro', '-v', 'bench-data:/data', 'alpine', 'sh', '-c', 'rm -f /data/*; cp /seed/feed.db /data/feed.db; chmod -R 777 /data; sync')
   const vars = Object.entries({ ...env, ...apps[app].env }).flatMap(([k, v]) => ['-e', `${k}=${v}`])
-  docker('run', '-d', '--name', 'bench-server', '--cpuset-cpus', '0', '--cpus', '1', '--memory', '2g', '--memory-swap', '2g',
-    '--ulimit', 'nofile=1048576:1048576', '--sysctl', 'net.ipv4.ip_local_port_range=1024 65535', '-v', 'bench-data:/data', ...vars, apps[app].image)
+  onServer('run', '-d', '--name', 'bench-server', ...(SERVER ? ['--network', 'host'] : limits),
+    '--ulimit', 'nofile=1048576:1048576', '-v', 'bench-data:/data', ...vars, apps[app].image)
   for (let i = 0; ; i++) {
-    try { docker('run', '--rm', '--network', 'container:bench-server', 'alpine', 'wget', '-qO-', '-T', '2', 'http://127.0.0.1:3000/health'); break }
-    catch { if (i > 40) throw `${app} did not start: ${docker('logs', 'bench-server')}` ; await sleep(250) }
+    try { onServer('run', '--rm', '--network', 'container:bench-server', 'alpine', 'wget', '-qO-', '-T', '2', 'http://127.0.0.1:3000/health'); break }
+    catch { if (i > 40) throw `${app} did not start: ${onServer('logs', 'bench-server')}` ; await sleep(250) }
   }
 }
-function stop() { try { docker('rm', '-f', '-v', 'bench-server') } catch {} }
+function stop() { try { onServer('rm', '-f', '-v', 'bench-server') } catch {} }
 
 const usage = () => {
   try {
-    const t = docker('exec', 'bench-server', 'cat', '/sys/fs/cgroup/cpu.stat', '/sys/fs/cgroup/memory.stat')
+    const t = onServer('exec', 'bench-server', 'cat', '/sys/fs/cgroup/cpu.stat', '/sys/fs/cgroup/memory.stat')
     const n = k => Number(t.match(new RegExp(`^${k} (\\d+)`, 'm'))[1])
     return { at: Date.now(), cpu: n('usage_usec') / 1e6, app: n('anon') / 2 ** 20, kernel: n('kernel') / 2 ** 20, sockets: n('sock') / 2 ** 20 }
   } catch { return null } // the server is gone
@@ -69,8 +79,9 @@ const usage = () => {
 // The load generator shares the server's network, so no network device is in between.
 async function load(app, args) {
   await start(app)
-  const run = spawn('docker', ['run', '--rm', '--name', 'bench-loadgen', '--network', 'container:bench-server', '--cpuset-cpus', '1-3',
-    '--ulimit', 'nofile=1048576:1048576', '-e', 'GOGC=200', '-v', 'bench-seed:/seed:ro', 'bench-loadgen', '-tokens', '/seed/tokens.json', '-from', '8', ...args])
+  const place = SERVER ? ['--network', 'host'] : ['--network', 'container:bench-server', '--cpuset-cpus', '1-3']
+  const run = spawn('docker', ['run', '--rm', '--name', 'bench-loadgen', ...place,
+    '--ulimit', 'nofile=1048576:1048576', '-e', 'GOGC=200', '-v', 'bench-seed:/seed:ro', 'bench-loadgen', '-url', url, '-tokens', '/seed/tokens.json', '-from', SERVER ? '1' : '8', ...args])
   let out = '', err = '', before, after
   run.stdout.on('data', d => out += d)
   run.stderr.on('data', d => { err += d; if (`${d}`.includes('hold')) before = usage(); if (`${d}`.includes('done')) after = usage() })
@@ -83,8 +94,8 @@ async function load(app, args) {
     r.server_mb = Math.round(after.app), r.kernel_mb = Math.round(after.kernel + after.sockets)
   } else if (!r.error) r.pass = false, r.error = 'the server stopped'
   stop()
-  // Our own limits: a tired load generator makes the server look slow.
-  if (r.loadgen_cpus > 2.4 || r.loadgen_late > 50) r.loadgen_limited = true
+  // Our own limits: a tired load generator makes the server look slow. It has 3 CPUs here.
+  if (r.loadgen_cpus > (SERVER ? availableParallelism() : 3) * 0.8 || r.loadgen_late > 50) r.loadgen_limited = true
   return r
 }
 
@@ -95,7 +106,7 @@ function quiet() {
 }
 
 async function probe(kind, app, workload, users, extra = {}) {
-  const machine = quiet()
+  const machine = SERVER ? { server: 'real' } : quiet()
   const r = await load(app, ['-users', users, '-warm', WARM, '-ramp', RAMP, '-hold', extra.hold ?? HOLD, ...(workload === 'pages' ? ['-pages'] : [])].map(String))
   const row = { at: new Date().toISOString(), kind, app, workload, users, ...extra, ...machine, ...r }
   mkdirSync(results.replace(/\/[^/]*$/, ''), { recursive: true })
@@ -142,7 +153,7 @@ else if (cmd === 'rounds') {
 } else if (cmd === 'k6') {
   const users = Number(w)
   await probe('k6-ours', a, 'api', users, { hold: '60s' })
-  const machine = quiet()
+  const machine = SERVER ? { server: 'real' } : quiet()
   await start(a)
   // The challenge's own script, unchanged.
   const out = execFileSync('docker', ['run', '--rm', '--name', 'bench-loadgen', '--network', 'container:bench-server', '--cpuset-cpus', '1-3',
@@ -154,7 +165,7 @@ else if (cmd === 'rounds') {
 } else if (cmd === 'flat') {
   for (let round = 1; round <= Number(w ?? 5); round++)
     for (const [app, path] of shuffle(a.split(',').flatMap(app => (apps[app].pages ? ['/feed', '/posts/123456', '/web/posts'] : ['/feed', '/posts/123456']).map(p => [app, p])))) {
-      const machine = quiet()
+      const machine = SERVER ? { server: 'real' } : quiet()
       const r = await load(app, ['-flat', '32', '-path', path, '-want', path === '/web/posts' ? '</html>' : '"like_count":', '-hold', '10s'])
       appendFileSync(results, JSON.stringify({ at: new Date().toISOString(), kind: 'flat', app, path, round, ...machine, ...r }) + '\n')
       console.log(`${app} ${path}: ${r.rps}/s p95 ${r.p95} ms, ${r.server_us} us each, errors ${r.failed + r.wrong}, generator ${r.loadgen_cpus} cpus`)

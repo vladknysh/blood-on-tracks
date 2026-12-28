@@ -41,3 +41,13 @@ The working name was "redline". Vlad called it boring and picked **Blood on Trac
 - **Third:** SQL given as plain text is parsed on every request, `sql"..."` is kept prepared. One post went from 22 to 13 µs.
 - One request at a time with no think time, first rough numbers with other work on the machine: `/feed` 15,211 per second
   here, 4,373 in Rails, 35,548 in Fastify. **Fastify beats us on the JSON API.**
+
+## 01:45 Commands, a generator, and our own load generator
+- An app's binary has `migrate`, `routes` and `console`. `tracks new` and `tracks scaffold` write an app you can read.
+  A test makes a new app with two models, runs its tests, builds it and uses it over HTTP in 31 seconds.
+- **Wrong turn:** `bin/feed migrate` started the server and hung. In Blood argument 0 is the first word after the program's
+  name, not the program.
+- k6 needs too much memory for tens of thousands of users here, so we wrote a small one in Go. At 1,500 users against
+  Rails both give the same picture: p95 3.1 ms (ours) and 3.6 ms (k6), no errors. The script's own arithmetic says 158.8 requests
+  per second, ours sent 158.
+- The benchmark waits. Another job uses this machine, and numbers from a busy machine are worth nothing.

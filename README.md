@@ -34,7 +34,23 @@ git clone https://github.com/arjaythedev/twelve-dollar-server-challenge ../chall
 ./bin/feed                       # http://localhost:3000
 ```
 
+## Make your own app
+
+```sh
+blood build trackscli.main -o bin/tracks
+export TRACKS_REV=$(git rev-parse HEAD)             # the version of the framework your app will use
+cd .. && blood-on-tracks/bin/tracks new blog && cd blog
+../blood-on-tracks/bin/tracks scaffold post title body
+blood pkg lock && blood test .
+blood build blog.main -o bin/blog && bin/blog migrate && bin/blog
+```
+
+That gives you posts with a list, a form, validation, a migration and a passing test. The app's binary also has
+`routes` and `console`. The console takes SQL or a line such as `GET /posts`.
+
 ## What it looks like
+
+![The demo app: a list of posts with authors and likes](docs/img/feed.png)
 
 A route names an action. If an action has no code, the app doesn't compile.
 
@@ -59,6 +75,8 @@ A model is a struct with its SQL next to it. A view is a function, and it escape
 | `app/models/post.rb` | [`app/models/post.blood`](examples/feed/app/models/post.blood) |
 | `app/controllers/web/posts_controller.rb` | [`app/controllers/web/posts.blood`](examples/feed/app/controllers/web/posts.blood) |
 | `app/views/web/posts/*.erb` | [`app/views/posts.blood`](examples/feed/app/views/posts.blood) |
+| `db/migrate/*.rb` | [`db/migrate.blood`](examples/feed/db/migrate.blood) |
+| `rails generate scaffold` | [`tracks scaffold`](cli) |
 | the `rails` gem | [`tracks/`](tracks) |
 
 The same app in real Rails 8 is in [`apps/rails`](apps/rails). One set of tests checks both.
