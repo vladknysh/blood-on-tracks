@@ -32,7 +32,8 @@ pub fn main() -> u8 {
         let secret = tracks.env("JWT_SECRET", "development-only-secret")
         let config = Config { hmac: std.crypto.HmacSha256.new(secret), started: std.sys.Clock.now() }
         try {
-            provide { sql.sqlite.Open(tracks.env("SQLITE_PATH", "feed.db"), .{}), App(move config) } {
+            // `trusted` skips a check of the whole file, 2 s before the first write. The file is our own.
+            provide { sql.sqlite.Open(tracks.env("SQLITE_PATH", "feed.db"), .{ trusted: true }), App(move config) } {
                 tracks.serve()?
                 0
             }
