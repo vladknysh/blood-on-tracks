@@ -5,6 +5,8 @@
 //   node bench/bench.mjs probe  tracks api 5000                one app, one number of users
 //   node bench/bench.mjs search tracks,rails api,pages         find each one's limit
 //   node bench/bench.mjs rounds tracks,rails api,pages 5       check the limits again, in shuffled order
+//   node bench/bench.mjs confirm tracks,rails api,pages        a 5 minute hold at each median, stepping down 5% on a fail
+//   node bench/bench.mjs k6     tracks 2000                    our load generator next to the challenge's k6 script
 //   node bench/bench.mjs flat   tracks,rails 5                 requests per second without think time
 //   node bench/bench.mjs table                                 the results as Markdown
 import { execFileSync, spawn } from 'node:child_process'
@@ -13,7 +15,7 @@ import { loadavg } from 'node:os'
 
 const here = import.meta.dirname
 const results = process.env.RESULTS ?? `${here}/results/runs.jsonl`
-const HOLD = process.env.HOLD ?? '30s', RAMP = process.env.RAMP ?? '20s'
+const HOLD = process.env.HOLD ?? '30s', RAMP = process.env.RAMP ?? '20s', WARM = process.env.WARM ?? '8s'
 const secret = 'twelve-dollar-challenge'
 const env = { SQLITE_PATH: '/data/feed.db', JWT_SECRET: secret, HOST: '0.0.0.0', PORT: '3000' }
 
@@ -94,7 +96,7 @@ function quiet() {
 
 async function probe(kind, app, workload, users, extra = {}) {
   const machine = quiet()
-  const r = await load(app, ['-users', users, '-ramp', RAMP, '-hold', extra.hold ?? HOLD, ...(workload === 'pages' ? ['-pages'] : [])].map(String))
+  const r = await load(app, ['-users', users, '-warm', WARM, '-ramp', RAMP, '-hold', extra.hold ?? HOLD, ...(workload === 'pages' ? ['-pages'] : [])].map(String))
   const row = { at: new Date().toISOString(), kind, app, workload, users, ...extra, ...machine, ...r }
   mkdirSync(results.replace(/\/[^/]*$/, ''), { recursive: true })
   appendFileSync(results, JSON.stringify(row) + '\n')
@@ -132,6 +134,23 @@ else if (cmd === 'rounds') {
       const last = rows().filter(r => r.app === app && r.workload === k && r.kind.endsWith('-limit')).at(-1)
       await search('round', app, k, last?.limit || apps[app].start, { round })
     }
+} else if (cmd === 'confirm') {
+  for (const [app, k] of lists(a, w)) {
+    let users = median(rows().filter(r => r.kind === 'round-limit' && r.app === app && r.workload === k).map(r => r.limit))
+    while (!await probe('confirm', app, k, Math.round(users / 10) * 10, { hold: '5m' })) users *= 0.95
+  }
+} else if (cmd === 'k6') {
+  const users = Number(w)
+  await probe('k6-ours', a, 'api', users, { hold: '60s' })
+  const machine = quiet()
+  await start(a)
+  // The challenge's own script, unchanged.
+  const out = execFileSync('docker', ['run', '--rm', '--name', 'bench-loadgen', '--network', 'container:bench-server', '--cpuset-cpus', '1-3',
+    '-v', `${process.env.CHALLENGE}:/c:ro`, '-e', `VUS=${users}`, '-e', 'RAMP_UP=20s', '-e', 'DURATION=60s', 'grafana/k6', 'run', '-q', '/c/bench/load.js'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  stop()
+  const line = out.match(/http_req_duration[.\s]*:.*/)[0], rate = out.match(/http_reqs[.\s]*:.*/)[0], bad = out.match(/http_req_failed[.\s]*:.*/)[0]
+  appendFileSync(results, JSON.stringify({ at: new Date().toISOString(), kind: 'k6', app: a, workload: 'api', users, ...machine, line, rate, bad }) + '\n')
+  console.log([line, rate, bad].join('\n'))
 } else if (cmd === 'flat') {
   for (let round = 1; round <= Number(w ?? 5); round++)
     for (const [app, path] of shuffle(a.split(',').flatMap(app => (apps[app].pages ? ['/feed', '/posts/123456', '/web/posts'] : ['/feed', '/posts/123456']).map(p => [app, p])))) {

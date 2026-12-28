@@ -38,6 +38,7 @@ var (
 	users   = flag.Int("users", 100, "people browsing at once")
 	ramp    = flag.Duration("ramp", 20*time.Second, "time to reach all users")
 	hold    = flag.Duration("hold", 60*time.Second, "measured time after the ramp")
+	warm    = flag.Duration("warm", 0, "first, 16 people who never rest: JIT compilers need some work before they are fast")
 	pages   = flag.Bool("pages", false, "browse the HTML pages, not the JSON API")
 	flat    = flag.Int("flat", 0, "no users: this many connections sending -path as fast as they can")
 	path    = flag.String("path", "/feed", "path for -flat")
@@ -81,6 +82,7 @@ var (
 	reasons   sync.Map     // first few failures, by text
 	late      hist         // how late our own timers fire: high means the generator is the limit
 	measuring atomic.Bool
+	warming   atomic.Bool
 )
 
 func fail(why string) {
@@ -244,6 +246,9 @@ func between(lo, hi float64) time.Duration {
 }
 
 func (c *client) rest(stop <-chan struct{}, d time.Duration) bool {
+	if warming.Load() {
+		d = 0
+	}
 	due := time.Now().Add(d)
 	t := time.NewTimer(d)
 	select {
@@ -383,6 +388,18 @@ func main() {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
+		}
+		if *warm > 0 {
+			warming.Store(true)
+			cool := make(chan struct{})
+			var crew sync.WaitGroup
+			for i := range 16 {
+				crew.Go(func() { browse(connect(i), tokens[i], cool) })
+			}
+			time.Sleep(*warm)
+			close(cool)
+			crew.Wait()
+			warming.Store(false)
 		}
 		start := time.Now()
 		for i := range *users {
