@@ -51,3 +51,12 @@ The working name was "redline". Vlad called it boring and picked **Blood on Trac
   Rails both give the same picture: p95 3.1 ms (ours) and 3.6 ms (k6), no errors. The script's own arithmetic says 158.8 requests
   per second, ours sent 158.
 - The benchmark waits. Another job uses this machine, and numbers from a busy machine are worth nothing.
+
+## 01:55 Green tests were not enough
+- The suite now fails when a page takes over 50 ms with 500,000 posts. We put the slow query back to check: the old
+  59 checks passed, the new one failed at 188 ms.
+- In Blood a runtime trap stops the whole server, so one bad request could end it. `test/fuzz.mjs` sent 18,000 broken requests:
+  no trap, no 500.
+- **Near miss:** the Docker image stopped building after we added the generator, and the old image was still there. The
+  night's benchmark would have measured old code without a word.
+- blood-on-rails can't compile our Rails app yet, see DECISIONS.md. An agent is writing the app in Vein.
