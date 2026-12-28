@@ -12,7 +12,7 @@ pub fn User.find_by_username(username: str) -> Option<User> needs { sql.Db } fai
 
 /// has_many :posts
 pub fn User.newest_posts(u: User) -> Vec<Post> needs { sql.Db } fails { sql.Error } {
-    sql.query_as<Post>("$WITH_DETAILS WHERE p.user_id = ? ORDER BY p.created_at DESC, p.id DESC LIMIT 20", [sql.int(u.id)])?
+    sql"SELECT p.id, p.body, p.created_at, u.username AS author, (SELECT count(*) FROM likes l WHERE l.post_id = p.id) AS like_count FROM posts p JOIN users u ON u.id = p.user_id WHERE p.user_id = ${u.id} ORDER BY p.created_at DESC, p.id DESC LIMIT 20".query_as<Post>()?
 }
 
 pub fn User.posts_count(u: User) -> i64 needs { sql.Db } fails { sql.Error } {

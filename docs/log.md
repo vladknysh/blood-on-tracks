@@ -29,3 +29,15 @@ The working name was "redline". Vlad called it boring and picked **Blood on Trac
 - **Fairness fix on our side:** Rails sends five security headers with every answer. Now ours does too.
 - **Found before it hurt:** Blood's server closes the 10,001st connection by default. The benchmark would have shown a
   "limit" that is only a setting. It is `MAX_CONNECTIONS` now.
+
+## 01:35 The first load test, and we failed it
+- Both apps passed all 59 checks. Then 5,000 users got nothing but timeouts from ours, while Rails was fine.
+  **The checks ask if the answer is right, not how long it took.**
+- **Why:** the feed query took 185 ms. Blood's own SQLite engine stops using an index when the sorted list has a join
+  next to it, so it read all 500,000 posts each time. SQLite in C, which Rails uses, plans the same query well.
+- **Fix:** pick the 20 newest posts first, then join. 185 ms became 0.1 ms.
+- **Second find:** the first write took 2.1 s, because the engine checks the whole file first. `trusted: true` skips it for
+  a file that is ours.
+- **Third:** SQL given as plain text is parsed on every request, `sql"..."` is kept prepared. One post went from 22 to 13 µs.
+- One request at a time with no think time, first rough numbers with other work on the machine: `/feed` 15,211 per second
+  here, 4,373 in Rails, 35,548 in Fastify. **Fastify beats us on the JSON API.**
