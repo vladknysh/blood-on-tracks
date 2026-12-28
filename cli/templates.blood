@@ -1,0 +1,310 @@
+/// The files a new app and a scaffold start with. Words in capitals are filled in by `fill`.
+namespace trackscli
+
+const ACTIONS_MARK: str = "    // tracks: actions"
+const ROUTES_MARK: str = "    // tracks: routes"
+const CALLS_MARK: str = "        // tracks: calls"
+const MIGRATIONS_MARK: str = "    // tracks: migrations"
+
+fn app_files() -> Vec<(str, str)> { [
+    ("workspace.blood", r#"Workspace {
+    members: ["."]
+    toolchain: "0.0.26"
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+        Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
+    ]
+}
+"#),
+    ("package.blood", r#"Package {
+    name: "APP"
+    version: "0.1.0"
+    entry: "APP.main"
+    src: "."
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "tracks", source: .Git { url: "TRACKS_URL", rev: "TRACKS_REV", path: "tracks" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+        Dep { name: "html", source: .Blood }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+}
+"#),
+    (".gitignore", "bin/\n*.db\n*.db-shm\n*.db-wal\n"),
+    ("main.blood", r#"namespace APP
+
+/// The app: its routes, and what happens to a request.
+pub layer App: http.App needs { sql.Db } {
+    let table: tracks.Routes<Action> = routes()
+
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { table.install(mut b)? }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if req.match_status != 200 { return tracks.render(404, views.not_found()) }
+        try { call(table.list[req.route_id.to_u64()].action, req)? } catch {
+            sql.Error.NotFound => tracks.render(404, views.not_found())
+            _ => http.Response.text(500, "something went wrong")
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            provide { sql.sqlite.Open(tracks.env("SQLITE_PATH", "APP.db"), .{ trusted: true }), App } {
+                tracks.run(routes(), migrations())?
+            }
+        } catch {
+            std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("$path: ${std.text.show(kind)}"); 1 }
+            e => { std.sys.Stdio.eprintln("database: ${std.text.show(e)}"); 1 }
+        }
+    }
+}
+"#),
+    ("config/routes.blood", r#"namespace APP
+
+@derive(Show)
+pub enum Action {
+    Home
+    // tracks: actions
+}
+
+pub fn routes() -> tracks.Routes<Action> {
+    let r = tracks.Routes.new<Action>()
+    r.get("/", .Home)
+    // tracks: routes
+    r
+}
+
+/// Runs an action. The compiler refuses this `match` if an action is missing.
+fn call(action: Action, req: http.Request) -> http.Response needs { sql.Db } fails { sql.Error } {
+    match action {
+        .Home => tracks.render(200, views.home())
+        // tracks: calls
+    }
+}
+"#),
+    ("db/migrate.blood", r#"namespace APP
+
+/// Runs in this order, each one once. Never change one that has run, add a new one.
+pub fn migrations() -> Vec<sql.Migration> { [
+    // tracks: migrations
+] }
+"#),
+    ("app/views/layout.blood", r#"namespace APP.views
+
+pub fn layout(title: str, main: html.Html) -> html.Html {
+    html"""
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>$title</title>
+    </head>
+    <body>
+    <main>$main</main>
+    </body>
+    </html>
+    """
+}
+
+pub fn home() -> html.Html { layout("APP", html"<h1>APP is on Tracks</h1><p>Change this page in app/views/layout.blood.</p>") }
+
+pub fn not_found() -> html.Html { layout("Not found", html"<h1>Not found</h1>") }
+"#),
+    ("test/app_tests.blood", r#"namespace APP
+
+test "the home page" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App } {
+        assert http.call(.Get, "/").status == 200
+        assert http.call(.Get, "/nowhere").status == 404
+    }
+}
+"#),
+] }
+
+fn scaffold_files() -> Vec<(str, str)> { [
+    ("app/models/MODEL.blood", r#"namespace APP
+
+@derive(sql.Row, Eq, Show)
+pub struct TYPE {
+    pub id: i64
+    pub FIELD: str
+}
+
+pub fn TYPE.empty() -> TYPE {
+    TYPE {
+        id: 0
+        FIELD: ""
+    }
+}
+
+/// What the form sent.
+pub fn TYPE.from_form(id: i64, req: http.Request) -> TYPE {
+    let sent = tracks.form(req)
+    TYPE {
+        id
+        FIELD: tracks.field(sent, "MODEL[FIELD]").trim().clone()
+    }
+}
+
+pub fn TYPE.errors(p: TYPE) -> tracks.Errors {
+    let errors = tracks.Errors.new()
+    errors.presence("FIELD_TITLE", p.FIELD)
+    errors
+}
+
+pub fn TYPE.newest() -> Vec<TYPE> needs { sql.Db } fails { sql.Error } {
+    sql"SELECT id, COLUMNS FROM MODELs ORDER BY id DESC LIMIT 50".query_as<TYPE>()?
+}
+
+/// Fails with `sql.Error.NotFound`, which the app answers with a 404.
+pub fn TYPE.find(id: i64) -> TYPE needs { sql.Db } fails { sql.Error } {
+    sql"SELECT id, COLUMNS FROM MODELs WHERE id = $id".query_one<TYPE>()?
+}
+
+pub fn TYPE.insert(p: TYPE) -> i64 needs { sql.Db } fails { sql.Error } {
+    sql"INSERT INTO MODELs (COLUMNS) VALUES (VALUES_OF_P) RETURNING id".returning_one<tracks.Id>()?.id
+}
+
+pub fn TYPE.update(p: TYPE) needs { sql.Db } fails { sql.Error } {
+    if sql"UPDATE MODELs SET SET_FROM_P WHERE id = ${p.id}".exec()? == 0 { fail sql.Error.NotFound }
+}
+
+pub fn TYPE.delete(p: TYPE) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"DELETE FROM MODELs WHERE id = ${p.id}".exec()?
+}
+"#),
+    ("app/controllers/MODELs.blood", r#"namespace APP.MODELs
+
+fn wanted(req: http.Request) -> APP.TYPE needs { sql.Db } fails { sql.Error } {
+    let .Some(id) = tracks.id_param(req, "id") else { fail sql.Error.NotFound }
+    APP.TYPE.find(id)?
+}
+
+pub fn index() -> http.Response needs { sql.Db } fails { sql.Error } {
+    tracks.render(200, APP.views.MODELs.index(APP.TYPE.newest()?))
+}
+
+pub fn show(req: http.Request) -> http.Response needs { sql.Db } fails { sql.Error } {
+    tracks.render(200, APP.views.MODELs.show(wanted(req)?))
+}
+
+pub fn new() -> http.Response {
+    tracks.render(200, APP.views.MODELs.form(APP.TYPE.empty(), tracks.Errors.new()))
+}
+
+pub fn edit(req: http.Request) -> http.Response needs { sql.Db } fails { sql.Error } {
+    tracks.render(200, APP.views.MODELs.form(wanted(req)?, tracks.Errors.new()))
+}
+
+/// Creates when the path has no id, else updates. HTML forms can only send GET and POST.
+pub fn save(req: http.Request) -> http.Response needs { sql.Db } fails { sql.Error } {
+    if tracks.is_cross_site(req) { return http.Response.status(403) }
+    let p = APP.TYPE.from_form(tracks.id_param(req, "id") ?? 0, req)
+    let errors = p.errors()
+    if !errors.is_empty() { return tracks.render(422, APP.views.MODELs.form(p, errors)) }
+    let id = p.id
+    if id == 0 { id = p.insert()? } else { p.update()? }
+    tracks.redirect_to("/MODELs/$id")
+}
+
+pub fn delete(req: http.Request) -> http.Response needs { sql.Db } fails { sql.Error } {
+    if tracks.is_cross_site(req) { return http.Response.status(403) }
+    wanted(req)?.delete()?
+    tracks.redirect_to("/MODELs")
+}
+"#),
+    ("app/views/MODELs.blood", r#"namespace APP.views.MODELs
+
+pub fn index(MODELs: Vec<APP.TYPE>) -> html.Html {
+    let items = [html"<li><a href=\"/MODELs/${p.id}\">${p.FIRST}</a></li>" for p in MODELs]
+    APP.views.layout("MODEL_TITLEs", html"<h1>MODEL_TITLEs</h1><ul>$items</ul><p><a href=\"/MODELs/new\">New MODEL</a></p>")
+}
+
+pub fn show(p: APP.TYPE) -> html.Html {
+    APP.views.layout("MODEL_TITLE ${p.id}", html"""
+    <h1>MODEL_TITLE ${p.id}</h1>
+    <p><strong>FIELD_TITLE:</strong> ${p.FIELD}</p>
+    <p><a href="/MODELs/${p.id}/edit">Edit</a> <a href="/MODELs">All</a></p>
+    <form action="/MODELs/${p.id}/delete" method="post"><button type="submit">Delete</button></form>
+    """)
+}
+
+pub fn form(p: APP.TYPE, errors: tracks.Errors) -> html.Html {
+    let title = if p.id == 0 { "New MODEL" } else { "Edit MODEL" }
+    let action = if p.id == 0 { "/MODELs" } else { "/MODELs/${p.id}" }
+    APP.views.layout(title, html"""
+    <h1>$title</h1>
+    ${tracks.error_list(errors)}
+    <form action="$action" method="post">
+    <p><label>FIELD_TITLE <input type="text" name="MODEL[FIELD]" value="${p.FIELD}"></label></p>
+    <button type="submit">Save</button>
+    </form>
+    """)
+}
+"#),
+    ("test/MODEL_tests.blood", r#"namespace APP
+
+test "a MODEL is created, changed and deleted through its pages" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App } {
+        let _ = sql.migrate(migrations().view_of())?
+        let headers = "content-type: application/x-www-form-urlencoded\r\n"
+        assert http.call(.Post, "/MODELs", headers, "").status == 422
+
+        let p = TYPE {
+            id: 1
+            FIELD: "<b>FIELD</b>"
+        }
+        assert p.insert()? == 1
+        let page = http.call(.Get, "/MODELs/1")
+        assert page.status == 200
+        assert tracks.body_text(page).contains("&lt;b&gt;FIELD&lt;/b&gt;")
+        assert http.call(.Get, "/MODELs").status == 200
+        assert http.call(.Get, "/MODELs/new").status == 200
+        assert http.call(.Get, "/MODELs/1/edit").status == 200
+
+        let form: Vec<str> = []
+        form.push("MODEL%5BFIELD%5D=new")
+        assert http.call(.Post, "/MODELs/1", headers, std.text.join(form, "&")).status == 303
+        assert TYPE.find(1)?.FIRST == "new"
+        assert http.call(.Post, "/MODELs/1/delete", headers, "").status == 303
+        assert http.call(.Get, "/MODELs/1").status == 404
+    }
+}
+"#),
+] }
+
+const MIGRATION: str = r#"    sql.Migration { version: VERSION, name: "create MODELs", up: "CREATE TABLE MODELs (id INTEGER PRIMARY KEY, COLUMN_DEFS)" },
+"#
+
+const ACTIONS: str = r#"    TYPEIndex
+    TYPENew
+    TYPECreate
+    TYPEShow
+    TYPEEdit
+    TYPEUpdate
+    TYPEDelete
+"#
+
+const ROUTES: str = r#"    r.get("/MODELs", .TYPEIndex)
+    r.get("/MODELs/new", .TYPENew)
+    r.post("/MODELs", .TYPECreate)
+    r.get("/MODELs/{id}", .TYPEShow)
+    r.get("/MODELs/{id}/edit", .TYPEEdit)
+    r.post("/MODELs/{id}", .TYPEUpdate)
+    r.post("/MODELs/{id}/delete", .TYPEDelete)
+"#
+
+const CALLS: str = r#"        .TYPEIndex => MODELs.index()?
+        .TYPENew => MODELs.new()
+        .TYPECreate => MODELs.save(req)?
+        .TYPEShow => MODELs.show(req)?
+        .TYPEEdit => MODELs.edit(req)?
+        .TYPEUpdate => MODELs.save(req)?
+        .TYPEDelete => MODELs.delete(req)?
+"#

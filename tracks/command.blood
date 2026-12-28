@@ -1,0 +1,77 @@
+/// What an app's own binary can do, like `bin/rails`:
+///
+///     bin/blog migrate     runs the migrations that haven't run yet
+///     bin/blog server      serves the app (also without any argument)
+///     bin/blog routes      lists the routes
+///     bin/blog console     reads `GET /posts` or SQL, line by line
+namespace tracks
+
+pub fn run<A: Show>(routes: Routes<A>, migrations: Vec<sql.Migration>) -> u8 needs { http.App, sql.Db, std.sys.Env, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, sql.Error } {
+    match std.sys.Env.arg(0) ?? "server" {
+        "server" => serve()?
+        "migrate" => std.sys.Stdio.write_out("${pluralize(sql.migrate(migrations.view_of())?.to_i64(), "migration")} done\n")?
+        "routes" => for r in routes.list {
+            std.sys.Stdio.write_out("${name(r.method)} ${r.path}  ${name(r.action)}\n")?
+        }
+        "console" => console()?
+        other => {
+            std.sys.Stdio.eprintln("unknown command: $other. Try server, migrate, routes or console.")
+            return 1
+        }
+    }
+    0
+}
+
+/// `PostsShow` from `Action.PostsShow`.
+fn name<T: Show>(value: T) -> str {
+    let text = std.text.show(value)
+    text[(text.find(".") ?? 0) + 1..text.len()].clone()
+}
+
+fn console() needs { http.App, sql.Db, std.sys.Stdio } fails { std.sys.IoError } {
+    let pending = std.bytes.Bytes.new()
+    std.sys.Stdio.write_out("GET /path runs a request, everything else is SQL. Ctrl+D ends.\n> ")?
+    while std.sys.Stdio.read_in(mut pending)? > 0 {
+        let text = std.text.from_utf8_slice(pending.view_of()) ?? ""
+        let end = text.rfind("\n") ?? continue
+        let ready = text[0..end].clone()
+        for line in ready.split("\n") {
+            if !line.trim().is_empty() { std.sys.Stdio.write_out(answer(line.trim()))? }
+            std.sys.Stdio.write_out("> ")?
+        }
+        let rest = text[end + 1..text.len()].clone()
+        pending.clear()
+        pending.push_str(rest)
+    }
+}
+
+/// One line of the console, answered.
+pub fn answer(line: str) -> str needs { http.App, sql.Db } {
+    if line.starts_with("GET /") {
+        let res = http.call(.Get, line[4..line.len()])
+        return "${res.status}\n${body_text(res)}\n"
+    }
+    try {
+        match sql.Db.run(.Auto, .Query, line, [], 0)? {
+            .Exec { changes } => "${pluralize(changes, "row")} changed\n"
+            .Rows { rows } => {
+                let out = "${std.text.join(rows.columns, " | ")}\n"
+                for record in rows.items {
+                    let cells = [cell(v) for v in record.vals]
+                    out.push("${std.text.join(cells, " | ")}\n")
+                }
+                out
+            }
+        }
+    } catch { e => "${std.text.show(e)}\n" }
+}
+
+fn cell(v: sql.Val) -> str {
+    match v {
+        .Null => "NULL"
+        .Int(n) => "$n"
+        .Real(n) => "$n"
+        .Text(text) => text.clone()
+        _ => "?"
+    }
+}

@@ -1,5 +1,5 @@
 Workspace {
-    members: ["tracks", "examples/feed"]
+    members: ["tracks", "cli", "examples/feed"]
     toolchain: "0.0.26"
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }

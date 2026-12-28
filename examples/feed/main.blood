@@ -34,8 +34,7 @@ pub fn main() -> u8 {
         try {
             // `trusted` skips a check of the whole file, 2 s before the first write. The file is our own.
             provide { sql.sqlite.Open(tracks.env("SQLITE_PATH", "feed.db"), .{ trusted: true }), App(move config) } {
-                tracks.serve()?
-                0
+                tracks.run(routes(), migrations())?
             }
         } catch {
             std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("$path: ${std.text.show(kind)}"); 1 }

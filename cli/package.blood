@@ -1,0 +1,8 @@
+/// The `tracks` command: writes a new app, or a model with its pages.
+Package {
+    name: "trackscli"
+    version: "0.1.0"
+    entry: "trackscli.main"
+    src: "."
+    caps: [.Env, .Fs, .Stdio]
+}

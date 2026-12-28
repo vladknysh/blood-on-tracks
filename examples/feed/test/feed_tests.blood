@@ -1,21 +1,41 @@
 namespace feed
 
-const SCHEMA: str = """
-CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE);
-CREATE TABLE posts (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), body TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')));
-CREATE TABLE likes (user_id INTEGER NOT NULL, post_id INTEGER NOT NULL, PRIMARY KEY (user_id, post_id));
-INSERT INTO users VALUES (1, 'ada');
-INSERT INTO posts(id, user_id, body) VALUES (1, 1, 'hello <b>');
-"""
-
 fn test_config() -> Config { Config { hmac: std.crypto.HmacSha256.new("secret"), started: 0 } }
+
+fn seed() needs { sql.Db } fails { sql.Error } {
+    let _ = sql.migrate(migrations().view_of())?
+    sql.exec_script("INSERT INTO users (id, username) VALUES (1, 'ada'); INSERT INTO posts (id, user_id, body) VALUES (1, 1, 'hello <b>')")?
+}
+
+fn form_post(body: str) -> http.Response needs { http.App } {
+    http.call(.Post, "/web/posts", "content-type: application/x-www-form-urlencoded\r\nsec-fetch-site: same-origin\r\n", body)
+}
 
 test "the list shows an escaped post" {
     provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App(move test_config()) } {
-        sql.exec_script(SCHEMA)?
+        seed()?
         let page = http.call(.Get, "/web/posts")
         assert page.status == 200
         assert tracks.body_text(page).contains("hello &lt;b&gt;")
         assert http.call(.Get, "/web/posts/2").status == 404
+    }
+}
+
+test "a bad form comes back with its errors and stores nothing" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App(move test_config()) } {
+        seed()?
+        let page = form_post("post%5Busername%5D=nobody&post%5Bbody%5D=+")
+        assert page.status == 422
+        assert tracks.body_text(page).contains("<li>User must exist</li><li>Body can&#39;t be blank</li>")
+        assert form_post("post%5Busername%5D=ada&post%5Bbody%5D=second").status == 303
+        assert Post.newest()?.len() == 2
+    }
+}
+
+test "the console answers requests and SQL" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App(move test_config()) } {
+        seed()?
+        assert tracks.answer("SELECT id, username FROM users") == "id | username\n1 | ada\n"
+        assert tracks.answer("GET /posts/7") == "404\n{\"error\":\"post not found\"}\n"
     }
 }

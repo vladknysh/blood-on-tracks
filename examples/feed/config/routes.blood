@@ -1,5 +1,6 @@
 namespace feed
 
+@derive(Show)
 pub enum Action {
     Health
     FeedShow

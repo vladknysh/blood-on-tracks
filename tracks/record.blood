@@ -28,3 +28,7 @@ pub fn char_count(value: str) -> u64 {
     for _ in value.chars() { n += 1 }
     n
 }
+
+/// The id of a new row, for `INSERT ... RETURNING id`.
+@derive(sql.Row)
+pub struct Id { pub id: i64 }
