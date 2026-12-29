@@ -119,3 +119,11 @@ A fresh agent got one job: prove that the numbers would be wrong. It found ten t
 - We found it when the same thing hit the next run: 100% errors in the first second is a crash, not a limit. Then we looked for the same mark
   in all runs, and only these two had it.
 - The table can't stop a run now, and Rails got its test again. The spoiled run stays in the raw results, marked `invalid`.
+
+## 11:30 Last measurements, no new features from here
+- **A whole core gives the same order.** Rails holds 31,080 API users, ours at least 196,800 with 73% of the CPU used.
+- **k6 agrees with our load generator:** p95 0.87 ms and 0.77 ms for Rails at 2,000 users, no errors in either.
+- **Requests per second without think time**, two rounds, on a quarter of a core: `/feed` Fastify 9,395, ours 4,995, Vein 3,055, Rails 1,102. The HTML list: ours 3,326,
+  Vein 786, Rails 586.
+- **A wrong guess:** we thought Vein's pages are slow because its helper works out the plural of "like" for each post. Without the helper: 772 per second, with it: 785.
+  So we don't know the reason.

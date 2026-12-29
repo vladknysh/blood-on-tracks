@@ -12,6 +12,6 @@ Shift: 29 December 2026, 01:05 to 13:05 Kyiv.
 - [x] Generators, migrations command, console
 - [x] The same app in Vein
 - [x] First official run (the third try, see the log)
-- [ ] **Now: the last checks of the run, then the results in the README**
-- [ ] From 11:30: no features. Fresh clone, review, report
+- [x] The last checks of the run, the results in the README
+- [ ] **Now, from 11:30: no features. Fresh clone, review, report**
 

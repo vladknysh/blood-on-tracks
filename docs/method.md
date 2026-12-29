@@ -68,6 +68,17 @@ In his later work a run doesn't count when a load generator uses over 75% of its
 | Pages | JSON only | JSON, and a similar visit on HTML pages, because pages are what Rails is for |
 | Checks | Status codes | The content too: 20 posts in the list, the right post, the like stored |
 
+## Our load generator next to k6
+
+2,000 users for a minute, one after the other. 95% of answers were faster than:
+
+| App | Ours | k6, the challenge's script |
+|---|--:|--:|
+| Rails 8 | 0.77 ms | 0.87 ms |
+| Blood on Tracks | 0.14 ms | 0.26 ms |
+
+k6 itself needs a little more time for each answer. Both are far under the 500 ms limit, so it can't change who passes.
+
 ## Why a quarter of a core
 
 One M4 core is much faster than a cheap vCPU. The challenge publishes the CPU time per request and the score of its entries on its real
@@ -81,8 +92,9 @@ server. We run two of them, so we can compare. Each at its own limit:
 Both need 4 to 5 times less CPU here, so a quarter is a fair size. Fastify stopped at 77% of the CPU on the real server, so something else limited it there. We chose the quarter
 before these results, from Fastify at 57,000 users on a whole core (29 µs). `rails-metal` at 9,000 users on a whole core needed 562 µs, which made us
 fear that a quarter is too hard on Ruby. At its limit it does its work in bigger groups and needs less. To check
-that the choice doesn't decide the winner, we also run Rails and our app on a whole core (`QUOTA=100000`). There the fastest apps don't
-reach their limit: at about 190,000 connections Docker's Linux runs out of open files.
+that the choice doesn't decide the winner, we also run Rails and our app on a whole core (`QUOTA=100000`). It doesn't: Rails
+holds 31,080 there and our app at least 196,800. We can't see our app's limit there, because at about 200,000 connections Docker's Linux runs out
+of open files.
 
 The quarter is 25 ms of every 100 ms, Docker's default. So an answer can wait up to 75 ms for the next turn, and p95 includes that.
 We first tried 2.5 ms of every 10 ms. That made Rails need 833 µs per request, not 471 µs, which would have been unfair.

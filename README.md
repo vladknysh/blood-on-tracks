@@ -98,6 +98,7 @@ How many people can browse the same feed app at once before it gets slow? **Simu
 
 - **We lose to Fastify** on the JSON API, by about 11%. It needs 34 times more memory for that.
 - **About 8 times more users than Rails 8**, on both. Part of that is the language, part is that we do much less. See the next section.
+- **On a whole core** Rails holds 31,080 API users. Ours held 196,800 and used 73% of the CPU, then Docker's Linux ran out of open files.
 - One "user" opens a page about every 10 seconds, so 10,000 users are about 1,060 requests per second.
 - A pass means 95% of answers in under 0.5 seconds, 99% in under 1 second and fewer than 1% errors. In these 158 runs no
   answer had the wrong content.
@@ -108,6 +109,7 @@ How many people can browse the same feed app at once before it gets slow? **Simu
   [REAL-SERVER.md](bench/REAL-SERVER.md) is the guide for a real one. Nobody has run it yet.
 - Your app. This one has three tables, small pages and few writes. Nothing waits for another service.
 - Every query. Blood's own SQLite engine is new and picks a slow way for some of them. We rewrote the main query to help it.
+- Why Vein's pages need so much more time than ours. We guessed one helper, took it out, and it changed nothing.
 - Small gaps. Under 10% between two apps means nothing here.
 
 [The method](docs/method.md), whose it is, and every mistake we found in our own setup: [build log](docs/log.md). Raw results, the thrown away
