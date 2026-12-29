@@ -1,0 +1,259 @@
+/// The database: one SQLite file, one connection.
+///
+/// Blood's `sql.sqlite.Open` is a pool. It moves the connection, a value of 7 KB, out of the pool and back for every
+/// query, about ten copies. An app here is one process with one thread, so nobody else ever waits for the connection:
+/// this layer keeps it in place. That saves about 4 µs per query.
+namespace tracks
+
+/// Statements that stay prepared. An app has one per `sql"..."` it wrote; past this many, the rest is prepared each time.
+const MAX_PREPARED: u64 = 256
+
+linear struct Connection {
+    path: str
+    db: bsqlite.Database
+    ids: Vec<u64>
+    texts: Vec<str>
+    prepared: Vec<bsqlite.Statement>
+    /// The open transaction, 0 when there is none.
+    tx: u64
+    last_tx: u64
+}
+
+/// Opens the file, or creates it. `trusted` in Blood's words: the file is our own, so it isn't checked from start to end
+/// first, which takes 2 s on the demo's data.
+pub layer Database(path: str): sql.Db needs { std.sys.Fs, std.sys.Clock } fails { sql.Error } {
+    let state: std.sync.Shared<std.sync.Mutex<Connection>> = share(path)?
+    defer disconnect(move state)
+
+    fn dialect() -> sql.Dialect { .Sqlite }
+
+    fn run(tx: sql.TxScope, kind: sql.BatchKind, text: str, params: [sql.Val], id: u64) -> sql.BatchOut fails { sql.Error } {
+        state.with_mutex { mut c => c.run(tx, kind, text, params, id)? }
+    }
+
+    fn exec_script(text: str) fails { sql.Error } {
+        state.with_mutex { mut c => c.script(text)? }
+    }
+
+    fn begin(mode: sql.TxMode) -> u64 fails { sql.Error } {
+        state.with_mutex { mut c => c.begin(mode)? }
+    }
+
+    fn commit(id: u64) fails { sql.Error } {
+        state.with_mutex { mut c => c.end(id, "COMMIT")? }
+    }
+
+    fn rollback(id: u64) fails { sql.Error } {
+        state.with_mutex { mut c => c.end(id, "ROLLBACK")? }
+    }
+}
+
+fn share(path: str) -> std.sync.Shared<std.sync.Mutex<Connection>> needs { std.sys.Fs } fails { sql.Error } {
+    std.sync.Shared.new_mutex(connect(path)?)
+}
+
+/// Opens the file as `sql.sqlite` does: write-ahead log, `synchronous=NORMAL`, foreign keys checked, 5 s of patience
+/// when another process is writing.
+fn connect(path: str) -> Connection needs { std.sys.Fs } fails { sql.Error } {
+    let db = try { bsqlite.Database.open_rw_trusted(path)? } catch { e => fail plain_error(e) }
+    errdefer bsqlite.Database.close(move db)
+    db.set_busy_timeout(std.time.seconds(5))
+    for setting in ["journal_mode = WAL", "synchronous = NORMAL", "foreign_keys = ON"] {
+        try { let _ = db.query("PRAGMA $setting")? } catch { e => fail error_of(db, e) }
+    }
+    Connection { path: path.clone(), db: move db, ids: [], texts: [], prepared: [], tx: 0, last_tx: 0 }
+}
+
+fn disconnect(move state: std.sync.Shared<std.sync.Mutex<Connection>>) needs { std.sys.Fs } {
+    std.sync.Shared.release_mutex_with(move state) { move c => close(move c) }
+}
+
+fn close(move c: Connection) needs { std.sys.Fs } {
+    let Connection { db, prepared, .. } = move c
+    for statement in move prepared { ended(bsqlite.Statement.cancel(move statement, mut db)) }
+    bsqlite.Database.close(move db) // rolls an open transaction back
+}
+
+/// Before every use: the clock for `strftime('now')`, and a new connection if the last error broke this one.
+fn Connection.ready(mut c: Connection) needs { std.sys.Fs, std.sys.Clock } fails { sql.Error } {
+    if c.db.is_poisoned() { close(std.mem.replace(mut c, connect(c.path)?)) }
+    c.db.set_clock_wall_ns(std.sys.Clock.wall().ns)
+}
+
+fn Connection.run(mut c: Connection, tx: sql.TxScope, kind: sql.BatchKind, text: str, params: [sql.Val], id: u64) -> sql.BatchOut needs { std.sys.Fs, std.sys.Clock } fails { sql.Error } {
+    c.ready()?
+    match tx {
+        .In(asked) => if asked != c.tx { fail .Transaction }
+        .Auto => if c.tx != 0 { fail .Busy } // the pool waits 5 s for the open transaction and then says the same
+    }
+    let out = c.statement(kind, text, params, id)?
+    if c.db.is_in_transaction() != (c.tx != 0) { c.undo(); fail .Transaction }
+    out
+}
+
+/// Ends a transaction nobody asked `sql` for, like a `BEGIN` written by hand. The next request would become part of it.
+fn Connection.undo(mut c: Connection) needs { std.sys.Fs } {
+    c.tx = 0
+    if c.db.is_in_transaction() { let _ = try c.db.exec("ROLLBACK") }
+}
+
+fn Connection.statement(mut c: Connection, kind: sql.BatchKind, text: str, params: [sql.Val], id: u64) -> sql.BatchOut needs { std.sys.Fs } fails { sql.Error } {
+    let at = c.find(text, id)
+    if at == c.prepared.len() {
+        let made = try { c.db.prepare(text)? } catch { e => fail error_of(c.db, e) }
+        c.ids.push(id)
+        c.texts.push(text.clone())
+        c.prepared.push_linear(move made)
+    }
+    let result = try execute(mut c.db, mut c.prepared[at], kind, params)
+    // It stays prepared for the next request, unless it failed or has no id.
+    if result is .Err(_) || id == 0 || at >= MAX_PREPARED {
+        try { c.forget(at)? } catch { std.NotFound { .. } => fail .Internal }
+    }
+    result?
+}
+
+fn Connection.forget(mut c: Connection, at: u64) needs { std.sys.Fs } fails { std.NotFound } {
+    let _ = c.ids.swap_remove(at)?
+    let _ = c.texts.swap_remove(at)?
+    let statement = c.prepared.swap_remove(at)?
+    ended(bsqlite.Statement.cancel(move statement, mut c.db))
+}
+
+/// Where the statement is, or the end of the list. The id is a hash, so the text decides.
+fn Connection.find(c: Connection, text: str, id: u64) -> u64 {
+    if id != 0 {
+        for i in 0..c.ids.len() { if c.ids[i] == id && c.texts[i] == text { return i } }
+    }
+    c.prepared.len()
+}
+
+fn execute(mut db: bsqlite.Database, mut s: bsqlite.Statement, kind: sql.BatchKind, params: [sql.Val]) -> sql.BatchOut needs { std.sys.Fs } fails { sql.Error } {
+    try {
+        if params.len() != s.parameter_count().to_u64() { fail bsqlite.Error.Usage }
+        for i in 0..params.len() { s.bind(i.to_u32() + 1, bound(params[i])?)? }
+        let items: Vec<sql.Record> = []
+        while s.step(mut db)? is .Row {
+            if !(kind is .Exec) { items.push(record(s)?) }
+        }
+        let out: sql.BatchOut = match kind {
+            .Exec => .Exec { changes: db.changes() }
+            _ => .Rows { rows: sql.Rows { columns: columns(s)?, items } }
+        }
+        s.reset(mut db)?
+        s.clear_bindings()?
+        out
+    } catch { e => fail error_of(db, e) }
+}
+
+fn columns(s: bsqlite.Statement) -> Vec<str> fails { bsqlite.Error } {
+    let names: Vec<str> = []
+    for i in 0..s.column_count() { names.push(std.text.from_utf8_lossy(s.column_name(i)?)) }
+    names
+}
+
+fn record(s: bsqlite.Statement) -> sql.Record fails { bsqlite.Error } {
+    let vals: Vec<sql.Val> = Vec.with_capacity(s.column_count().to_u64())
+    for i in 0..s.column_count() {
+        vals.push(match s.column(i)? {
+            .Null => .Null
+            .Int(n) => .Int(n)
+            .Real(n) => .Real(n)
+            .Text(bytes) => .Text(try { std.bytes.to_str(bytes.view_of())? } catch { std.Malformed { .. } => fail bsqlite.Error.Mismatch })
+            .Blob(bytes) => .Bytes(bytes.clone())
+        })
+    }
+    sql.Record { vals }
+}
+
+fn bound(v: sql.Val) -> bsqlite.OwnedVal fails { bsqlite.Error } {
+    match v {
+        .Null => .Null
+        .Bool(b) => bsqlite.OwnedVal.bool(b)
+        .Int(n) => .Int(n)
+        .Real(n) => .Real(n)
+        .Text(text) => bsqlite.OwnedVal.text(text)
+        .Bytes(bytes) => bsqlite.OwnedVal.blob(bytes.view_of())
+        .Ext { .. } => fail .Usage // PostgreSQL only
+    }
+}
+
+fn Connection.script(mut c: Connection, text: str) needs { std.sys.Fs, std.sys.Clock } fails { sql.Error } {
+    c.ready()?
+    if c.tx != 0 { fail .Busy }
+    try { let _ = c.db.exec(text)? } catch {
+        e => {
+            let failed = error_of(c.db, e)
+            c.undo()
+            fail failed
+        }
+    }
+    if c.db.is_in_transaction() { c.undo(); fail .Transaction }
+}
+
+fn Connection.begin(mut c: Connection, mode: sql.TxMode) -> u64 needs { std.sys.Fs, std.sys.Clock } fails { sql.Error } {
+    c.ready()?
+    if c.tx != 0 { fail .Busy }
+    let text = match mode {
+        .Immediate => "BEGIN IMMEDIATE"
+        .Exclusive => "BEGIN EXCLUSIVE"
+        _ => "BEGIN"
+    }
+    try { let _ = c.db.exec(text)? } catch { e => fail error_of(c.db, e) }
+    c.last_tx += 1
+    c.tx = c.last_tx
+    c.tx
+}
+
+/// `COMMIT` or `ROLLBACK`. After a failed commit nothing stays open.
+fn Connection.end(mut c: Connection, id: u64, text: str) needs { std.sys.Fs, std.sys.Clock } fails { sql.Error } {
+    if id == 0 || id != c.tx { fail .Transaction }
+    c.db.set_clock_wall_ns(std.sys.Clock.wall().ns)
+    try { let _ = c.db.exec(text)? } catch {
+        e => {
+            let failed = error_of(c.db, e)
+            c.undo()
+            fail failed
+        }
+    }
+    c.tx = 0
+}
+
+fn ended(move end: bsqlite.StatementEnd) {
+    // `WrongOwner` can't happen: every statement here was prepared on this connection.
+    match move end {
+        .Closed => ()
+        .Failed(_) => ()
+        .WrongOwner(s) => loop (left: bsqlite.Statement = move s) {
+            match move bsqlite.Statement.release_closed(move left) {
+                .None => break
+                .Some(still) => continue(move still)
+            }
+        }
+    }
+}
+
+/// The names `sql` uses for what went wrong, as in Blood's own `sql.sqlite`.
+fn error_of(db: bsqlite.Database, e: bsqlite.Error) -> sql.Error {
+    if e is .Constraint {
+        return match db.last_constraint_kind() {
+            .Some(.Unique) | .Some(.PrimaryKey) | .Some(.RowId) => .UniqueViolation
+            .Some(.ForeignKey) => .ForeignKeyViolation
+            _ => .Constraint
+        }
+    }
+    plain_error(e)
+}
+
+fn plain_error(e: bsqlite.Error) -> sql.Error {
+    match e {
+        .Io | .BrokenPipe => .Connection
+        .Busy => .Busy
+        .Constraint => .Constraint
+        .Sql { at } => .Syntax { at }
+        .Mismatch | .IntegerOverflow => .Decode
+        .Transaction => .Transaction
+        .NotFound | .Usage | .Unsupported | .Ambiguous => .Usage
+        .Truncated | .Corrupt | .InvalidHeader | .ResourceLimit | .Full => .Internal
+    }
+}

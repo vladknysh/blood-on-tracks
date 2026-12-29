@@ -17,11 +17,14 @@ const here = import.meta.dirname
 const results = process.env.RESULTS ?? `${here}/results/runs.jsonl`
 const HOLD = process.env.HOLD ?? '30s', RAMP = process.env.RAMP ?? '20s', WARM = process.env.WARM ?? '15s'
 const QUOTA = Number(process.env.QUOTA ?? 25000) // microseconds of CPU in every 100,000
+const BEFORE = 'd4193cf'
 const secret = 'twelve-dollar-challenge'
 const env = { SQLITE_PATH: '/data/feed.db', JWT_SECRET: secret, HOST: '0.0.0.0', PORT: '3000' }
 
 const apps = {
   tracks: { image: 'tracks-feed', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 55000 },
+  // The same app and framework before the connection stayed in place and the queries were tuned (docs/log.md, 29 December).
+  'tracks-before': { image: 'tracks-feed-before', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 55000 },
   vein: { image: 'bench-vein', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 40000 },
   rails: { image: 'bench-rails', env: {}, pages: true, start: 7500 },
   'rails-metal': { image: 'bench-rails-metal', env: {}, start: 9000 },
@@ -45,6 +48,7 @@ function setup() {
   const root = `${here}/..`
   build('bench-loadgen', `${here}/loadgen/Dockerfile`, `${here}/loadgen`)
   build('tracks-feed', `${root}/examples/feed/Dockerfile`, root)
+  execFileSync('sh', ['-c', `git -C "${root}" archive ${BEFORE} | docker build -q -t tracks-feed-before -f examples/feed/Dockerfile -`], { stdio: 'inherit' })
   build('bench-vein', `${root}/apps/vein/Dockerfile`, `${root}/apps/vein`)
   build('bench-rails', `${root}/apps/rails/Dockerfile`, `${root}/apps/rails`)
   build('bench-rails-metal', `${here}/others/rails-metal.Dockerfile`, `${challenge}/submissions/ruby-rails-tbsvttr`)

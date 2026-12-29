@@ -1,0 +1,77 @@
+namespace tracks
+
+fn count() -> i64 needs { sql.Db } fails { sql.Error } { sql"SELECT count(*) FROM pets".scalar<i64>()? }
+
+fn add(name: str) -> i64 needs { sql.Db } fails { sql.Error } { sql"INSERT INTO pets (name) VALUES ($name)".exec()? }
+
+fn setup() needs { sql.Db } fails { sql.Error } {
+    sql.exec_script("CREATE TABLE pets (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); CREATE TABLE toys (pet_id INTEGER REFERENCES pets(id))")?
+}
+
+fn add_and_fail(name: str) needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| {
+        let _ = tx.exec(sql"INSERT INTO pets (name) VALUES ($name)")?
+        fail sql.Error.Usage
+    })?
+}
+
+test "rows are still there after the file is opened again" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs } {
+        provide { Database("/pets.db") } {
+            setup()?
+            assert add("rex")? == 1
+            assert add("tom")? == 1
+            assert count()? == 2
+        }
+        provide { Database("/pets.db") } {
+            assert count()? == 2
+            assert sql"SELECT name FROM pets WHERE id = 2".scalar<str>()? == "tom"
+        }
+    }
+}
+
+test "a statement that failed works again, and the errors have names" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs, Database("/pets.db") } {
+        setup()?
+        assert add("rex")? == 1
+        assert (try add("rex")) is .Err(.UniqueViolation)
+        assert (try sql"INSERT INTO toys (pet_id) VALUES (9)".exec()) is .Err(.ForeignKeyViolation)
+        assert (try sql"SELECT nothing FROM nowhere".scalar<i64>()) is .Err(_)
+        assert add("tom")? == 1
+        assert count()? == 2
+    }
+}
+
+test "a transaction is kept or undone as a whole" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs, Database("/pets.db") } {
+        setup()?
+        assert (try add_and_fail("rex")) is .Err(.Usage)
+        assert count()? == 0
+        sql.tx(|mut tx: sql.Tx| { let _ = tx.exec(sql"INSERT INTO pets (name) VALUES ('tom')")? })?
+        assert count()? == 1
+    }
+}
+
+test "nobody else gets into an open transaction" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs, Database("/pets.db") } {
+        setup()?
+        let id = sql.Db.begin(.Immediate)?
+        assert (try count()) is .Err(.Busy)
+        assert (try sql.Db.begin(.Immediate)) is .Err(.Busy)
+        assert (try sql.Db.commit(id + 1)) is .Err(.Transaction)
+        sql.Db.commit(id)?
+        assert (try sql.Db.commit(id)) is .Err(.Transaction)
+        assert count()? == 0
+    }
+}
+
+test "a BEGIN written by hand doesn't swallow the next request" {
+    provide { std.sys.Clock.Fixed, std.sys.MemFs, Database("/pets.db") } {
+        setup()?
+        assert (try sql"BEGIN".exec()) is .Err(.Transaction)
+        assert (try sql.exec_script("BEGIN; INSERT INTO pets (name) VALUES ('rex')")) is .Err(.Transaction)
+        assert (try sql.exec_script("BEGIN; INSERT INTO pets (name) VALUES ('rex'); nonsense")) is .Err(_)
+        assert add("tom")? == 1
+        assert count()? == 1
+    }
+}

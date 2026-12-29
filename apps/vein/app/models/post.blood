@@ -49,8 +49,9 @@ pub struct Card {
 
 pub fn Card.require(id: i64) -> Card needs { sql.Db } fails { vein.record.Error } {
     let cards = vein.record.all<Card>()
-        .joins(sql"JOIN users ON users.id = posts.user_id")
-        .select_columns(sql"posts.id, posts.body, posts.created_at, users.username AS author, (SELECT count(*) FROM likes WHERE likes.post_id = posts.id) AS like_count")
+        .joins(sql"JOIN users ON users.id = posts.user_id LEFT JOIN likes ON likes.post_id = posts.id")
+        .select_columns(sql"posts.id, posts.body, posts.created_at, users.username AS author, count(likes.post_id) AS like_count")
+        .group(sql"posts.id")
     one(cards.filter(sql"posts.id = $id"))? ?? fail .NotFound
 }
 

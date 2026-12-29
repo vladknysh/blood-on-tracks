@@ -14,7 +14,6 @@ fn app_files() -> Vec<(str, str)> { [
         Grant { via: ["http", "schedule"], caps: [.Clock] }
         Grant { via: ["http", "tls"], caps: [.Fs] }
         Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
-        Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
     ]
 }
 "#),
@@ -54,7 +53,7 @@ pub layer App: http.App needs { sql.Db, std.sys.Stdio } {
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         try {
-            provide { sql.sqlite.Open(tracks.env("SQLITE_PATH", "APP.db"), .{ trusted: true }), App } {
+            provide { tracks.Database(tracks.env("SQLITE_PATH", "APP.db")), App } {
                 tracks.run(routes(), migrations())?
             }
         } catch {
