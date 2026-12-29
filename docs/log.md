@@ -96,3 +96,10 @@ A fresh agent got one job: prove that the numbers would be wrong. It found ten t
   gets a quarter of a core.
 - **Almost unfair to Rails:** our first quarter was 2.5 ms of every 10 ms. Rails then needed 833 µs per request and failed at 5,000 users.
   With Docker's default slices it is 471 µs and passes. Our own app showed no sign of trouble, so only a look at Rails' numbers found it.
+
+## 06:15 Ninety minutes of good looking numbers, thrown away
+- The second run was calm and repeated well. Then one number didn't fit: `/feed` alone took 108 µs per request, and 55 µs earlier that night.
+- **The Mac slows Docker down when Docker is nearly idle.** The same calculation: 9.0 seconds of CPU time, or 4.3 with another core
+  busy. Fast apps make more load, so they ran on a faster computer. **Rails was hurt most.**
+- **Fix:** one more core is always busy during a run. Rails went from about 660 to 807 requests per second on the same share of a core.
+- The first limits and the first round agreed within about 10%. **A number that repeats is not yet a number that is right.**

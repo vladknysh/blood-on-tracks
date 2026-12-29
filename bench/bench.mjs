@@ -20,10 +20,10 @@ const secret = 'twelve-dollar-challenge'
 const env = { SQLITE_PATH: '/data/feed.db', JWT_SECRET: secret, HOST: '0.0.0.0', PORT: '3000' }
 
 const apps = {
-  tracks: { image: 'tracks-feed', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 55000 },
+  tracks: { image: 'tracks-feed', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 75000 },
   vein: { image: 'bench-vein', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 40000 },
-  rails: { image: 'bench-rails', env: {}, pages: true, start: 5500 },
-  'rails-metal': { image: 'bench-rails-metal', env: {}, start: 4500 },
+  rails: { image: 'bench-rails', env: {}, pages: true, start: 7500 },
+  'rails-metal': { image: 'bench-rails-metal', env: {}, start: 9000 },
   fastify: { image: 'bench-fastify', env: {}, start: 60000 },
 }
 
@@ -56,7 +56,7 @@ function setup() {
 }
 
 // The small server: a quarter of one core, 2 GB, no swap, a fresh copy of the data. A quarter, because the challenge's Fastify
-// entry needs 128 µs of CPU per request on the challenge's real server and 31 µs here. QUOTA=100000 gives the whole core. Everything else runs on the other CPUs.
+// entry needs 128 µs of CPU per request on the challenge's real server and 29 µs here. QUOTA=100000 gives the whole core. Everything else runs on the other CPUs.
 // A real server needs no limits, it is small.
 const limits = ['--cpuset-cpus', '0', '--cpu-period', '100000', '--cpu-quota', process.env.QUOTA ?? '25000', '--memory', '2g', '--memory-swap', '2g', '--sysctl', 'net.ipv4.ip_local_port_range=1024 65535']
 async function start(app) {
@@ -70,7 +70,7 @@ async function start(app) {
     catch { if (i > 200) throw `${app} did not start: ${onServer('logs', 'bench-server')}` ; await sleep(250) }
   }
 }
-function stop() { try { onServer('rm', '-f', '-v', 'bench-server') } catch {} }
+function stop() { try { docker('rm', '-f', 'bench-awake'); } catch {} try { onServer('rm', '-f', '-v', 'bench-server') } catch {} }
 
 const usage = () => {
   try {
@@ -80,10 +80,15 @@ const usage = () => {
   } catch { return null } // the server is gone
 }
 
+// A Mac runs a mostly idle Docker at half the speed: the same work took 9.0 s of CPU, and 4.3 s with one other core busy. Slow apps
+// make little load, so they would get the slower computer. One core that is always busy keeps the speed the same for all.
+const keepAwake = async () => { if (!SERVER) docker('run', '-d', '--name', 'bench-awake', '--cpuset-cpus', '1', 'alpine', 'sh', '-c', 'while :; do :; done'), await sleep(1000) }
+
 // The load generator shares the server's network, so no network device is in between.
 async function load(app, args) {
   await start(app)
-  const place = SERVER ? ['--network', 'host'] : ['--network', 'container:bench-server', '--cpuset-cpus', '1-3']
+  await keepAwake()
+  const place = SERVER ? ['--network', 'host'] : ['--network', 'container:bench-server', '--cpuset-cpus', '2-3']
   const run = spawn('docker', ['run', '--rm', '--name', 'bench-loadgen', ...place,
     '--ulimit', 'nofile=1048576:1048576', '--oom-score-adj', '500', '-e', 'GOMEMLIMIT=1400MiB', '-v', 'bench-seed:/seed:ro', 'bench-loadgen', '-url', url, '-tokens', '/seed/tokens.json', '-from', SERVER ? '1' : '8', ...args])
   let out = '', err = '', before, after
@@ -102,12 +107,12 @@ async function load(app, args) {
   if (!alive) r.pass = false, r.generator_failed = false, r.error = 'the server stopped'
   r.image = onServer('image', 'inspect', '-f', '{{.Id}}', apps[app].image).slice(7, 19)
   stop()
-  // Our own limits: a tired load generator makes the server look slow. It has 3 CPUs here.
-  if (r.loadgen_cpus > (SERVER ? availableParallelism() : 3) * 0.8 || r.loadgen_late > 50) r.loadgen_limited = true
+  // Our own limits: a tired load generator makes the server look slow. It has 2 CPUs here.
+  if (r.loadgen_cpus > (SERVER ? availableParallelism() : 2) * 0.8 || r.loadgen_late > 50) r.loadgen_limited = true
   return r
 }
 
-const ours = ['bench-server', 'bench-loadgen', 'bench-helper']
+const ours = ['bench-server', 'bench-loadgen', 'bench-helper', 'bench-awake']
 const others = () => docker('ps', '--format', '{{.Names}}').split('\n').filter(n => n && !ours.includes(n))
 const startedSince = at => docker('events', '--since', `${at}`, '--until', `${Math.ceil(Date.now() / 1000)}`, '--filter', 'event=start', '--format', '{{.Actor.Attributes.name}}')
   .split('\n').filter(n => n && !ours.includes(n))
@@ -199,8 +204,9 @@ else if (cmd === 'rounds') {
   await probe('k6-ours', a, 'api', users, { hold: '60s' })
   const machine = await quiet()
   await start(a)
+  await keepAwake()
   // The challenge's own script, unchanged.
-  const out = execFileSync('docker', ['run', '--rm', '--name', 'bench-loadgen', '--network', 'container:bench-server', '--cpuset-cpus', '1-3',
+  const out = execFileSync('docker', ['run', '--rm', '--name', 'bench-loadgen', '--network', 'container:bench-server', '--cpuset-cpus', '2-3',
     '-v', `${process.env.CHALLENGE}:/c:ro`, '-e', `VUS=${users}`, '-e', 'RAMP_UP=20s', '-e', 'DURATION=60s', 'grafana/k6', 'run', '-q', '/c/bench/load.js'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
   stop()
   const line = out.match(/http_req_duration[.\s]*:.*/)[0], rate = out.match(/http_reqs[.\s]*:.*/)[0], bad = out.match(/http_req_failed[.\s]*:.*/)[0]

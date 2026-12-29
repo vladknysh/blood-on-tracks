@@ -75,7 +75,7 @@ ran two of them here with their published number of users:
 
 | Entry | Users | The challenge's server | One M4 core | Times faster |
 |---|--:|--:|--:|--:|
-| Fastify | 57,000 | 128 µs | 31 µs | 4.1 |
+| Fastify | 57,000 | 128 µs | 29 µs | 4.4 |
 | `rails-metal` | 9,000 | 1,043 µs | 562 µs | 1.9 |
 
 A quarter of a core fits Fastify and is too slow for `rails-metal`, so **our setup may be too hard on Ruby.** No single number fits both. To check
@@ -84,6 +84,12 @@ reach their limit: at about 190,000 connections Docker's Linux runs out of open 
 
 The quarter is 25 ms of every 100 ms, Docker's default. So an answer can wait up to 75 ms for the next turn, and p95 includes that.
 We first tried 2.5 ms of every 10 ms. That made Rails need 833 µs per request, not 471 µs, which would have been unfair.
+
+## One core is always busy
+
+A Mac runs Docker slower when Docker has little to do. The same calculation took 9.0 seconds of CPU time in a quarter of a core, and 4.3 seconds
+when another core was busy. Slow apps make little load, so they would get a slower computer. During each run one more core of Docker's
+Linux does nothing but count, and the load generator has the other two. A real server doesn't need this.
 
 ## Small differences
 

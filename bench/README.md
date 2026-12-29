@@ -34,5 +34,5 @@ The last two are built from your clone of the challenge, with their connection l
 
 ## The machine
 
-The server gets a quarter of CPU 0 of the Docker VM, 2 GB and no swap. [Why a quarter](../docs/method.md#why-a-quarter-of-a-core). The load generator gets the other CPUs. A run is marked
+The server gets a quarter of CPU 0 of the Docker VM, 2 GB and no swap. [Why a quarter](../docs/method.md#why-a-quarter-of-a-core). The load generator gets CPUs 2 and 3, and CPU 1 is [kept busy](../docs/method.md#one-core-is-always-busy). A run is marked
 when the generator itself was close to its limit.

@@ -9,7 +9,7 @@ benchmark that compares them (`bench/`). Read `docs/app.md` first: it is the con
 blood check                                    # seconds
 blood test examples/feed tracks                # tests without a server
 blood build feed.main -o bin/feed
-CHALLENGE=../challenge test/run.sh bin/feed    # both HTTP suites, 42 + 17 checks
+CHALLENGE=../challenge test/run.sh bin/feed    # both HTTP suites, 42 + 18 checks
 CHALLENGE=../challenge test/image.sh tracks-feed # the same suites against a Docker image
 test/generator.sh                              # makes, tests and uses a new app, 30 seconds. Uses the last commit
 node bench/bench.mjs                           # lists the benchmark's commands
