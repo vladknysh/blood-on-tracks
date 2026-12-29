@@ -61,7 +61,7 @@ The working name was "redline". Vlad called it boring and picked **Blood on Trac
   night's benchmark would have measured old code without a word.
 - blood-on-rails can't compile our Rails app yet, see DECISIONS.md. An agent is writing the app in Vein.
 
-## 02:30 A free 11 to 14%
+## 02:10 A free 11 to 14%
 - Building with `--opt 3 --lto full` takes `/feed` from 41.7 to 36.6 µs, one post from 16.7 to 14.3 and the HTML list from 71.1 to 63.3
   (without the network, best of 12 on the Mac). `--release` alone changes nothing, the normal build is already one.
 - The profile says the rest of `/feed` is the SQL engine. In the HTML list, a third of the time is the template checking where each value
