@@ -48,5 +48,6 @@ JWT secret is public.
 ## Limits to know
 
 - One load generator address can open about 64,000 connections. For more users, add a second generator.
-- Our server can't be compared with Arjay McCandless's leaderboard row by row: he builds natively on the box and uses k6.
+- Our server can't be compared with Arjay McCandless's leaderboard row by row: he builds natively on the box and uses k6, and
+  his leaderboard comes from a Synteq VPS, which he calls about 2 times faster than this droplet for work that needs the CPU. Expect lower numbers than ours.
 - A shared vCPU gets slower when its neighbours are busy. Run the rounds, not one probe.

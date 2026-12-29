@@ -6,7 +6,7 @@ Times are Kyiv, 29 December 2026. AI agents write the code, Vlad directs.
 - Read the two projects with the same idea. blood-on-rails compiles an existing Rails app. Vein is a full
   Rails-like framework with far more features than this will have.
 - **Found:** the YouTuber's $12 server challenge is public (MIT) with the app, the database, the load script
-  and 42 checks. On his real server Rails held 9,000 users, and a hand-written Blood server held 270,000.
+  and 42 checks. On his leaderboard's server Rails held 9,000 users, and a hand-written Blood server held 270,000.
   So we don't need to invent a benchmark.
 
 ## 01:15 First slice, and it was the whole app
@@ -127,3 +127,11 @@ A fresh agent got one job: prove that the numbers would be wrong. It found ten t
   Vein 786, Rails 586.
 - **A wrong guess:** we thought Vein's pages are slow because its helper works out the plural of "like" for each post. Without the helper: 772 per second, with it: 785.
   So we don't know the reason.
+
+## 11:55 A last reviewer tried to disprove the README
+It recomputed every number from the raw rows. The table and the chart were right. Ten claims around them went too far, and we checked and fixed them:
+- **The biggest: which server we compare with.** The challenge's leaderboard isn't from the $12 droplet but from a faster box. On the droplet the cut down Rails
+  held 3,500 users, not 9,000. So a real $12 server will probably hold fewer users than our tables say.
+- "34 times more memory" for Fastify counted only the app. With the memory of its connections it is about 4 times.
+- The whole core check was one short search for two apps, not proof that the order never changes.
+- We say now that the gap to Rails is 8 times for people browsing, and 4.5 to 5.7 times in raw requests.

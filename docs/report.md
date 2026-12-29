@@ -23,24 +23,25 @@ Users browsing at once, held for 5 minutes. Simulated on a Mac mini M4: a quarte
 | Blood on Tracks | 64,780 | 39,240 |
 | Vein | 51,690 | 13,870 |
 | Rails without Active Record or views, from the challenge | 9,330 | |
-| Rails 8, as people write it | 8,270 | 4,970 |
+| Rails 8, with Active Record and ERB | 8,270 | 4,970 |
 
-- On a whole core Rails held 31,080 API users and ours at least 196,800, where Docker's own limit ended the test. (measured)
+- Without think time the gap to Rails is smaller: 4.5 times on the JSON feed, 5.7 times on the HTML list. (measured)
+- One short check on a whole core, 30 second holds, API only: Rails 31,080, ours at least 196,800. (measured)
 - How much of the gap is the language and how much is doing less, we don't know. (not measured)
-- The challenge got 9,000 users on a real server for the cut down Rails app, close to our 9,330. For Fastify it got 57,000, and we get
-  73,080. So the simulation is close for one app and too kind to another. (measured here, read there)
+- **A real $12 server will probably hold fewer.** The challenge's leaderboard server gave the cut down Rails 9,000 users, close to our 9,330. But on
+  DigitalOcean's $12 droplet its first run gave 3,500. (read in the challenge's results; "probably" is inferred)
 
 ## What it can't do
 
 - Real use. Blood is early pre-alpha, its cryptography is unaudited, and its SQLite engine is new.
 - Sessions, sign-in, jobs, mail, uploads, WebSockets, caching, other databases, code reloading.
-- Survive a crash in one request: in Blood a runtime trap stops the whole server. 18,000 broken requests caused none. (measured)
+- Survive a crash in one request: in Blood a runtime trap stops the whole server. 18,000 broken requests caused none. (the log has the count, we kept no output)
 - Use more than one core. One process, one thread.
 
 ## What broke
 
 - **5,000 users got only timeouts while all 59 checks were green.** One query read 500,000 posts. A test with a time limit guards it now.
-- **The benchmark was wrong four times** before it was right: its own memory limit, a CPU limit that hurt Rails, a Mac that slows down when idle, and a
+- **The benchmark was wrong several times** before it was right. The worst: its own memory limit, a CPU limit that hurt Rails, a Mac that slows down when idle, and a
   command of ours that stopped a test. The last one put a too low Rails number in the README for a few minutes.
 - **YouTube refused the subtitles** all night. We read his code, results and video descriptions, not what he says in the videos.
 

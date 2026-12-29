@@ -57,7 +57,7 @@ function setup() {
 }
 
 // The small server: a quarter of one core, 2 GB, no swap, a fresh copy of the data. A quarter, because the challenge's Fastify
-// entry needs 128 µs of CPU per request on the challenge's real server and 29 µs here. QUOTA=100000 gives the whole core. Everything else runs on the other CPUs.
+// entry needs 128 µs of CPU per request on the server of the challenge's leaderboard and about 30 µs here. QUOTA=100000 gives the whole core. Everything else runs on the other CPUs.
 // A real server needs no limits, it is small.
 const limits = ['--cpuset-cpus', '0', '--cpu-period', '100000', '--cpu-quota', `${QUOTA}`, '--memory', '2g', '--memory-swap', '2g', '--sysctl', 'net.ipv4.ip_local_port_range=1024 65535']
 async function start(app) {

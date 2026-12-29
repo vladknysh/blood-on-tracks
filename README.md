@@ -88,25 +88,31 @@ How many people can browse the same feed app at once before it gets slow? **Simu
 
 ![Users held for 5 minutes. JSON API: Fastify 73,080, Blood on Tracks 64,780, Vein 51,690, cut down Rails 9,330, Rails 8 8,270. HTML pages: Blood on Tracks 39,240, Vein 13,870, Rails 8 4,970](docs/img/benchmark.png)
 
-| App | API: users held 5 minutes | API: median of 5 rounds (lowest to highest) | Pages: users held 5 minutes | Pages: median of 5 rounds (lowest to highest) | CPU per API request | App memory, API |
+| App | API: users held 5 minutes | API: median of 5 rounds (lowest to highest) | Pages: users held 5 minutes | Pages: median of 5 rounds (lowest to highest) | CPU per API request | Memory, API: app + its connections |
 |---|--:|--:|--:|--:|--:|--:|
-| Fastify, from the challenge | **73,080** | 80,980 (70,000 to 85,840) | | | 28 µs | 1,078 MB |
-| Blood on Tracks | **64,780** | 64,780 (62,920 to 64,780) | **39,240** | 39,240 (37,020 to 40,410) | 37 µs | 32 MB |
-| Vein | **51,690** | 51,690 (every round) | **13,870** | 14,600 (13,380 to 14,600) | 46 µs | 32 MB |
-| Rails without Active Record or views, from the challenge | **9,330** | 9,820 (9,000 to 9,820) | | | 255 µs | 209 MB |
-| Rails 8, as people write it | **8,270** | 8,270 (7,800 to 8,270) | **4,970** | 4,970 (4,420 to 4,970) | 290 µs | 170 MB |
+| Fastify, from the challenge | **73,080** | 80,980 (70,000 to 85,840) | | | 28 µs | 1,078 + 349 MB |
+| Blood on Tracks | **64,780** | 64,780 (62,920 to 64,780) | **39,240** | 39,240 (37,020 to 40,410) | 37 µs | 32 + 320 MB |
+| Vein | **51,690** | 51,690 (every round) | **13,870** | 14,600 (13,380 to 14,600) | 46 µs | 32 + 270 MB |
+| Rails without Active Record or views, from the challenge | **9,330** | 9,820 (9,000 to 9,820) | | | 255 µs | 209 + 63 MB |
+| Rails 8, with Active Record and ERB | **8,270** | 8,270 (7,800 to 8,270) | **4,970** | 4,970 (4,420 to 4,970) | 290 µs | 170 + 37 MB |
 
-- **We lose to Fastify** on the JSON API, by about 11%. It needs 34 times more memory for that.
-- **About 8 times more users than Rails 8**, on both. Part of that is the language, part is that we do much less. See the next section.
-- **On a whole core** Rails holds 31,080 API users. Ours held 196,800 and used 73% of the CPU, then Docker's Linux ran out of open files.
+- **We lose to Fastify** on the JSON API, by 11% in the 5 minute hold and by 20% in the median of the short rounds. It uses about 4 times
+  more memory in total.
+- **About 8 times more users than Rails 8**, on both. Without think time, as raw requests per second, it is 4.5 times on the JSON feed and 5.7 times
+  on the HTML list. Part of that is the language, part is that we do much less. See the next section.
+- **On a whole core**, one short check with 30 second holds, API only: Rails 31,080 users, ours at least 196,800. There Docker's Linux ran out of
+  open files.
 - One "user" opens a page about every 10 seconds, so 10,000 users are about 1,060 requests per second.
-- A pass means 95% of answers in under 0.5 seconds, 99% in under 1 second and fewer than 1% errors. In these 158 runs no
+- A pass means 95% of answers in under 0.5 seconds, 99% in under 1 second and fewer than 1% errors. In 157 valid runs no
   answer had the wrong content.
 
 **What these numbers don't show**
 
-- What a real $12 server holds. This is a container with a quarter of one fast core and 2 GB, without a real network.
+- What a real $12 server holds, probably less than this. The challenge's first run on a DigitalOcean $12 droplet gave the cut down Rails 3,500 users, and
+  its later, faster server 9,000. This is a container with a quarter of one fast core and 2 GB, without a real network.
   [REAL-SERVER.md](bench/REAL-SERVER.md) is the guide for a real one. Nobody has run it yet.
+- A default Rails app. We removed the parts this app doesn't use, such as sessions and request logs, which helps Rails. Vein keeps its `ETag`, request id
+  and content security policy, which the others don't send. We didn't measure what that costs it.
 - Your app. This one has three tables, small pages and few writes. Nothing waits for another service.
 - Every query. Blood's own SQLite engine is new and picks a slow way for some of them. We rewrote the main query to help it.
 - Why Vein's pages need so much more time than ours. We guessed one helper, took it out, and it changed nothing.

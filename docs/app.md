@@ -1,7 +1,7 @@
 # The demo app: feed
 
-One small app, written twice: in Rails 8 (`apps/rails`) and in Blood on Tracks (`examples/feed`).
-This page is the contract. `test/app.test.mjs` checks it against either app over HTTP.
+One small app, written three times: in Rails 8 (`apps/rails`), in Vein (`apps/vein`) and in Blood on Tracks (`examples/feed`).
+This page is the contract. `test/app.test.mjs` checks it against each app over HTTP.
 
 The database and the JSON API come from Arjay McCandless's
 [$12 Server Challenge](https://github.com/arjaythedev/twelve-dollar-server-challenge) (MIT), so his

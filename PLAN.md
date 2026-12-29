@@ -13,5 +13,7 @@ Shift: 29 December 2026, 01:05 to 13:05 Kyiv.
 - [x] The same app in Vein
 - [x] First official run (the third try, see the log)
 - [x] The last checks of the run, the results in the README
-- [ ] **Now, from 11:30: no features. Fresh clone, review, report**
+- [x] From 11:30: no features. Fresh clone, review, report
+
+Next, not started: a run on a real $12 server, see `bench/REAL-SERVER.md`.
 

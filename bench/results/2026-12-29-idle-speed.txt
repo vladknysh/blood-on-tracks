@@ -1,0 +1,7 @@
+CPU time of the same calculation (awk, 15 million steps) on CPU 0 of Docker's Linux, Mac mini M4, 06:10. Two runs each.
+share of the core   other cores of Docker's Linux   CPU ms
+a quarter           idle                            8943 9060
+all                 idle                            3910 3911
+a quarter           three busy                      4358 4424
+all                 three busy                      4446 4470
+a quarter           one busy                        4273 4304
