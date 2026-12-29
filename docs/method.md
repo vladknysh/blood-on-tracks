@@ -34,7 +34,10 @@ From [`bench/load.js`][load]. One user is one person with one connection:
 3. Likes it 15% of the time. Writes a new post 2% of the time.
 4. Rests for 5 to 15 seconds and starts again.
 
-That is about one request every 10 seconds, so 10,000 users are about 900 requests per second.
+That is about one request every 10 seconds, so 10,000 users are about 1,060 requests per second.
+
+**On our pages** the visit is almost the same: the list, one post, the same pauses. In place of the like, 15% open the author's page. The 2% who
+write open the form, send it and read their new post. So pages have fewer writes than the API: about 2% of visits, not 17%.
 
 [load]: https://github.com/arjaythedev/twelve-dollar-server-challenge/blob/main/bench/load.js
 
@@ -57,8 +60,15 @@ In his later work a run doesn't count when a load generator uses over 75% of its
 |---|---|---|
 | Server | A rented DigitalOcean box, x86-64 | **Simulated on a Mac mini M4**: a Linux container with 1 CPU and 2 GB. One M4 core is much faster than a cheap shared vCPU, so **our user counts are far too high for a real $12 server.** Only compare the apps with each other |
 | Network | Real, between two machines | The load generator shares the container's network. No network card, no lost packets |
-| Load generator | k6 | Our own in Go, because k6 needs more memory than we have. It follows his script step by step. [bench/README.md](../bench/README.md) compares the two |
+| Load generator | k6 | Our own in Go, because k6 needs more memory than we have. It follows his script step by step. `bench.mjs k6` runs both, one after the other |
 | Search | Within 250 users, one 5 minute hold | Within 5%, 30 second holds, 5 rounds in shuffled order, then a 5 minute hold |
 | Nginx | Optional | None, every app is served directly |
-| Pages | JSON only | JSON, and the same visit on HTML pages, because pages are what Rails is for |
+| Connections | Two entries close connections above their own limit: 60,000 (Fastify) and 16,000 (`rails-metal`) | We raised both to 300,000, the same as for our app |
+| `io_uring` | Possible on his box | Blocked by Docker, so both Blood apps use `epoll` |
+| Pages | JSON only | JSON, and a similar visit on HTML pages, because pages are what Rails is for |
 | Checks | Status codes | The content too: 20 posts in the list, the right post, the like stored |
+
+Small differences that stay: Vein sends an `ETag`, a request id and a content security policy, which costs it a little. We took the `ETag`
+and the request id out of Rails, because our app has neither.
+
+When the load generator gives up before the app does, the result says "at least", not a limit.

@@ -13,6 +13,7 @@ node bench/bench.mjs setup                                  # builds the images
 node bench/bench.mjs probe  tracks api 5000                 # one app, one number of users, a minute
 node bench/bench.mjs search tracks,rails api,pages          # finds each limit
 node bench/bench.mjs rounds tracks,rails api,pages 5        # five rounds in shuffled order
+node bench/bench.mjs confirm tracks,rails api,pages         # holds each median for 5 minutes, 5% lower if it fails
 node bench/bench.mjs table                                  # the results as Markdown
 ```
 
@@ -26,10 +27,10 @@ Set `RESULTS` to write somewhere else.
 | `tracks` | `examples/feed`, on this framework |
 | `vein` | `apps/vein`: the same app on [Vein](https://github.com/igbanam/vein), another Rails-like framework in Blood |
 | `rails` | `apps/rails`: Rails 8 as people write it, with Active Record and ERB, tuned for one CPU |
-| `rails-metal` | The fastest Rails entry of the challenge, by tbsvttr. JSON only, without Active Record |
+| `rails-metal` | One of the two best Rails entries of the challenge (a tie), by tbsvttr. JSON only, without Active Record |
 | `fastify` | The TypeScript and Fastify entry of the challenge, by melroy89. JSON only |
 
-The last two are built from your clone of the challenge. Their code isn't in this repo.
+The last two are built from your clone of the challenge, with their connection limits raised. Their code isn't in this repo.
 
 ## The machine
 

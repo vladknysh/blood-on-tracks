@@ -11,7 +11,7 @@
 //   node bench/bench.mjs table                                 the results as Markdown
 import { execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { availableParallelism, loadavg } from 'node:os'
+import { availableParallelism, cpus } from 'node:os'
 
 const here = import.meta.dirname
 const results = process.env.RESULTS ?? `${here}/results/runs.jsonl`
@@ -20,11 +20,11 @@ const secret = 'twelve-dollar-challenge'
 const env = { SQLITE_PATH: '/data/feed.db', JWT_SECRET: secret, HOST: '0.0.0.0', PORT: '3000' }
 
 const apps = {
-  tracks: { image: 'tracks-feed', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 40000 },
-  vein: { image: 'bench-vein', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 30000 },
-  rails: { image: 'bench-rails', env: {}, pages: true, start: 4000 },
-  'rails-metal': { image: 'bench-rails-metal', env: {}, start: 15000 },
-  fastify: { image: 'bench-fastify', env: {}, start: 40000 },
+  tracks: { image: 'tracks-feed', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 60000 },
+  vein: { image: 'bench-vein', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 60000 },
+  rails: { image: 'bench-rails', env: {}, pages: true, start: 25000 },
+  'rails-metal': { image: 'bench-rails-metal', env: {}, start: 50000 },
+  fastify: { image: 'bench-fastify', env: {}, start: 60000 },
 }
 
 // On a real server: SERVER=root@1.2.3.4 runs the apps there over SSH, and this machine makes the load.
@@ -34,6 +34,7 @@ const onServer = (...a) => docker(...(SERVER ? ['-H', `ssh://${SERVER}`] : []), 
 const docker = (...a) => execFileSync('docker', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2 }
+const commit = execFileSync('git', ['-C', here, 'describe', '--always', '--dirty'], { encoding: 'utf8' }).trim()
 const shuffle = xs => xs.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1])
 
 function setup() {
@@ -59,12 +60,12 @@ function setup() {
 const limits = ['--cpuset-cpus', '0', '--cpus', '1', '--memory', '2g', '--memory-swap', '2g', '--sysctl', 'net.ipv4.ip_local_port_range=1024 65535']
 async function start(app) {
   stop()
-  onServer('run', '--rm', '-v', 'bench-seed:/seed:ro', '-v', 'bench-data:/data', 'alpine', 'sh', '-c', 'rm -f /data/*; cp /seed/feed.db /data/feed.db; chmod -R 777 /data; sync')
+  onServer('run', '--rm', '--name', 'bench-helper', '-v', 'bench-seed:/seed:ro', '-v', 'bench-data:/data', 'alpine', 'sh', '-c', 'rm -f /data/*; cp /seed/feed.db /data/feed.db; chmod -R 777 /data; sync')
   const vars = Object.entries({ ...env, ...apps[app].env }).flatMap(([k, v]) => ['-e', `${k}=${v}`])
   onServer('run', '-d', '--name', 'bench-server', ...(SERVER ? ['--network', 'host'] : limits),
     '--ulimit', 'nofile=1048576:1048576', '-v', 'bench-data:/data', ...vars, apps[app].image)
   for (let i = 0; ; i++) {
-    try { onServer('run', '--rm', '--network', 'container:bench-server', 'alpine', 'wget', '-qO-', '-T', '2', 'http://127.0.0.1:3000/health'); break }
+    try { onServer('run', '--rm', '--name', 'bench-helper', '--network', 'container:bench-server', 'alpine', 'wget', '-qO-', '-T', '2', 'http://127.0.0.1:3000/health'); break }
     catch { if (i > 40) throw `${app} did not start: ${onServer('logs', 'bench-server')}` ; await sleep(250) }
   }
 }
@@ -83,43 +84,60 @@ async function load(app, args) {
   await start(app)
   const place = SERVER ? ['--network', 'host'] : ['--network', 'container:bench-server', '--cpuset-cpus', '1-3']
   const run = spawn('docker', ['run', '--rm', '--name', 'bench-loadgen', ...place,
-    '--ulimit', 'nofile=1048576:1048576', '-e', 'GOGC=200', '-v', 'bench-seed:/seed:ro', 'bench-loadgen', '-url', url, '-tokens', '/seed/tokens.json', '-from', SERVER ? '1' : '8', ...args])
+    '--ulimit', 'nofile=1048576:1048576', '--oom-score-adj', '500', '-e', 'GOMEMLIMIT=1400MiB', '-v', 'bench-seed:/seed:ro', 'bench-loadgen', '-url', url, '-tokens', '/seed/tokens.json', '-from', SERVER ? '1' : '8', ...args])
   let out = '', err = '', before, after
   run.stdout.on('data', d => out += d)
   run.stderr.on('data', d => { err += d; if (`${d}`.includes('hold')) before = usage(); if (`${d}`.includes('done')) after = usage() })
   await new Promise(r => run.on('close', r))
   let r
-  try { r = JSON.parse(out) } catch { r = { pass: false, error: err.trim().split('\n').slice(-3).join(' ') || 'no output' } }
+  try { r = JSON.parse(out) } catch { r = { pass: false, generator_failed: true, error: err.trim().split('\n').slice(-3).join(' ') || 'the load generator died' } }
   if (before && after) {
     r.server_cpu = +((after.cpu - before.cpu) / ((after.at - before.at) / 1000)).toFixed(2)
     r.server_us = Math.round((after.cpu - before.cpu) * 1e6 / (r.rps * (after.at - before.at) / 1000))
     r.server_mb = Math.round(after.app), r.kernel_mb = Math.round(after.kernel + after.sockets)
-  } else if (!r.error) r.pass = false, r.error = 'the server stopped'
+  }
+  let alive = false
+  try { alive = onServer('inspect', '-f', '{{.State.Running}}', 'bench-server') === 'true' } catch {}
+  if (!alive) r.pass = false, r.generator_failed = false, r.error = 'the server stopped'
+  r.image = onServer('image', 'inspect', '-f', '{{.Id}}', apps[app].image).slice(7, 19)
   stop()
   // Our own limits: a tired load generator makes the server look slow. It has 3 CPUs here.
   if (r.loadgen_cpus > (SERVER ? availableParallelism() : 3) * 0.8 || r.loadgen_late > 50) r.loadgen_limited = true
   return r
 }
 
-const others = () => docker('ps', '--format', '{{.Names}}').split('\n').filter(n => n && !n.startsWith('bench-'))
+const ours = ['bench-server', 'bench-loadgen', 'bench-helper']
+const others = () => docker('ps', '--format', '{{.Names}}').split('\n').filter(n => n && !ours.includes(n))
+const startedSince = at => docker('events', '--since', `${at}`, '--until', `${Math.ceil(Date.now() / 1000)}`, '--filter', 'event=start', '--format', '{{.Actor.Attributes.name}}')
+  .split('\n').filter(n => n && !ours.includes(n))
 
-// Waits until no other container runs. NOISY=1 doesn't wait and marks the results.
+// How many of this computer's cores are busy, over 3 seconds. Load averages are no use: they remember our own last run.
+async function busyCores() {
+  const read = () => cpus().reduce((t, { times: c }) => ({ idle: t.idle + c.idle, all: t.all + c.idle + c.user + c.sys + c.nice + c.irq }), { idle: 0, all: 0 })
+  const a = read()
+  await sleep(3000)
+  const b = read()
+  return +((1 - (b.idle - a.idle) / (b.all - a.all)) * cpus().length).toFixed(1)
+}
+
+// Waits until no other container runs and the computer is quiet. NOISY=1 doesn't wait and marks the results.
 async function quiet() {
   if (SERVER) return { server: 'real' }
-  if (process.env.NOISY) return { load: +loadavg()[0].toFixed(1), noisy: others().length }
-  for (let said = false; others().length; said = true) {
-    if (!said) console.log(`waiting for other containers to finish: ${others().join(' ')}`)
-    await sleep(20000)
+  if (process.env.NOISY) return { busy_cores: await busyCores(), noisy: others().length }
+  for (let said = false; ; said = true) {
+    const names = others(), busy = await busyCores()
+    if (!names.length && busy < 1.5) return { busy_cores: busy }
+    if (!said) console.log(`waiting for a quiet computer: ${busy} cores busy, containers: ${names.join(' ') || 'none'}`)
+    await sleep(10000)
   }
-  return { load: +loadavg()[0].toFixed(1) }
 }
 
 // Runs once in peace: a run that another container joined is thrown away.
 async function inPeace(app, args) {
   for (;;) {
-    const machine = await quiet()
-    const r = await load(app, args.map(String))
-    if (SERVER || process.env.NOISY || !others().length) return { ...machine, ...r }
+    const machine = await quiet(), began = Math.floor(Date.now() / 1000)
+    const r = { commit, ...machine, ...await load(app, args.map(String)) }
+    if (SERVER || process.env.NOISY || !(others().length || startedSince(began).length)) return r
     console.log('disturbed, again')
   }
 }
@@ -129,23 +147,24 @@ async function probe(kind, app, workload, users, extra = {}) {
   const row = { at: new Date().toISOString(), kind, app, workload, users, ...extra, ...r }
   mkdirSync(results.replace(/\/[^/]*$/, ''), { recursive: true })
   appendFileSync(results, JSON.stringify(row) + '\n')
-  console.log(`${row.at.slice(11, 19)} ${app} ${workload} ${users}: ${r.pass ? 'pass' : 'FAIL'} p95 ${r.p95} p99 ${r.p99} ms, ${r.rps}/s, errors ${((r.error_rate ?? 1) * 100).toFixed(2)}%, cpu ${r.server_cpu}, ${r.server_mb}+${r.kernel_mb} MB, generator ${r.loadgen_cpus} cpus ${r.loadgen_late} ms late ${r.loadgen_limited ? 'GENERATOR AT ITS LIMIT ' : ''}${r.why?.join('; ') ?? r.error ?? ''}`)
-  return r.pass
+  console.log(`${row.at.slice(11, 19)} ${app} ${workload} ${users}: ${r.pass ? 'pass' : 'FAIL'} p95 ${r.p95} p99 ${r.p99} ms, ${r.rps}/s, errors ${((r.error_rate ?? 1) * 100).toFixed(2)}%, cpu ${r.server_cpu}, ${r.server_mb}+${r.kernel_mb} MB, generator ${r.loadgen_cpus} cpus ${r.loadgen_late} ms late ${r.loadgen_limited || r.generator_failed ? 'GENERATOR AT ITS LIMIT ' : ''}${r.why?.join('; ') ?? r.error ?? ''}`)
+  return r
 }
 
-// Two numbers, 5% apart: the highest that passed and the lowest that failed.
+// Two numbers, 5% apart: the highest that passed and the lowest that failed. When the load generator gives up first,
+// we only know that the app holds at least the highest that passed.
 async function search(kind, app, workload, guess, extra) {
-  const round = n => n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10
-  let pass = 0, fail = 0, users = round(guess), step = kind === 'round' ? 1.06 : 1.6
-  while (!pass || !fail || fail / pass > 1.055) {
-    if (await probe(kind, app, workload, users, extra)) pass = users
-    else fail = users
+  const round = n => Math.round(n / 10) * 10
+  let pass = 0, fail = 0, atLeast = false, users = round(guess), step = kind === 'round' ? 1.06 : 1.6
+  while (users !== pass && users !== fail && users >= 20 && !(pass && fail && fail / pass <= 1.055)) {
+    const r = await probe(kind, app, workload, users, extra)
+    if (r.pass) pass = users
+    else fail = users, atLeast = !!(r.generator_failed || r.loadgen_limited)
     users = round(!fail ? pass * step : !pass ? fail / step : Math.sqrt(pass * fail))
-    if (users < 20) return 0
   }
-  console.log(`== ${app} ${workload}: ${pass}`)
-  appendFileSync(results, JSON.stringify({ at: new Date().toISOString(), kind: `${kind}-limit`, app, workload, limit: pass, ...extra }) + '\n')
-  return pass
+  // The answer is "at least" only if the lowest failure was the generator's.
+  console.log(`== ${app} ${workload}: ${atLeast ? 'at least ' : ''}${pass}`)
+  appendFileSync(results, JSON.stringify({ at: new Date().toISOString(), kind: `${kind}-limit`, app, workload, limit: pass, at_least: atLeast, ...extra }) + '\n')
 }
 
 const rows = () => existsSync(results) ? readFileSync(results, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : []
@@ -158,15 +177,21 @@ if (cmd === 'setup') setup()
 else if (cmd === 'probe') await probe('probe', a, w, Number(n))
 else if (cmd === 'search') for (const [app, k] of lists(a, w)) await search('search', app, k, apps[app].start * (k === 'pages' ? 0.6 : 1))
 else if (cmd === 'rounds') {
-  for (let round = 1; round <= Number(n ?? 5); round++)
+  for (let round = 1; round <= Number(n ?? 5); round++) {
+    // The same short run at the start of each round. If its numbers move, the computer changed, not the apps.
+    const same = await inPeace('tracks', ['-flat', '32', '-path', '/feed', '-want', '"like_count":', '-hold', '10s'])
+    appendFileSync(results, JSON.stringify({ at: new Date().toISOString(), kind: 'drift', app: 'tracks', round, ...same }) + '\n')
+    console.log(`round ${round}, drift check: ${same.rps}/s`)
     for (const [app, k] of shuffle(lists(a, w))) {
       const last = rows().filter(r => r.app === app && r.workload === k && r.kind.endsWith('-limit')).at(-1)
       await search('round', app, k, last?.limit || apps[app].start, { round })
     }
+  }
 } else if (cmd === 'confirm') {
   for (const [app, k] of lists(a, w)) {
     let users = median(rows().filter(r => r.kind === 'round-limit' && r.app === app && r.workload === k).map(r => r.limit))
-    while (!await probe('confirm', app, k, Math.round(users / 10) * 10, { hold: '5m' })) users *= 0.95
+    if (!users) { console.log(`${app} ${k}: no rounds yet`); continue }
+    while (users >= 20 && !(await probe('confirm', app, k, Math.round(users / 10) * 10, { hold: '5m' })).pass) users *= 0.95
   }
 } else if (cmd === 'k6') {
   const users = Number(w)
@@ -189,12 +214,13 @@ else if (cmd === 'rounds') {
     }
 } else if (cmd === 'table') {
   const all = rows()
-  console.log('| App | Workload | Users (median) | Lowest to highest | p95 | CPU per request | App memory |\n|---|---|--:|--:|--:|--:|--:|')
+  console.log('| App | Workload | Users, held for 5 minutes | 5 rounds: median (lowest to highest) | p95 | CPU per request | App memory |\n|---|---|--:|--:|--:|--:|--:|')
   for (const k of ['api', 'pages']) for (const app of Object.keys(apps)) {
-    const limits = all.filter(r => r.kind === 'round-limit' && r.app === app && r.workload === k).map(r => r.limit)
+    const mine = all.filter(r => r.app === app && r.workload === k)
+    const found = mine.filter(r => r.kind === 'round-limit'), limits = found.map(r => r.limit)
     if (!limits.length) continue
-    const at = all.filter(r => r.kind === 'round' && r.pass && r.app === app && r.workload === k && limits.includes(r.users))
-    const m = key => median(at.map(r => r[key]))
-    console.log(`| ${app} | ${k} | ${median(limits)} | ${Math.min(...limits)} to ${Math.max(...limits)} | ${m('p95')} ms | ${m('server_us')} µs | ${m('server_mb')} MB |`)
+    const held = mine.filter(r => r.kind === 'confirm' && r.pass).at(-1), more = found.some(r => r.at_least) ? 'at least ' : ''
+    const n = x => Math.round(x).toLocaleString('en-US')
+    console.log(`| ${app} | ${k} | ${held ? more + n(held.users) : 'not run'} | ${n(median(limits))} (${n(Math.min(...limits))} to ${n(Math.max(...limits))}) | ${held ? `${held.p95} ms | ${held.server_us} µs | ${held.server_mb} MB` : '| |'} |`)
   }
 } else console.log(readFileSync(import.meta.filename, 'utf8').split('\n').filter(l => l.startsWith('//')).join('\n'))

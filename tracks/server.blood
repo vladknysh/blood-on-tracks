@@ -6,8 +6,8 @@ pub fn env(name: str, fallback: str) -> str needs { std.sys.Env } {
     std.sys.Env.var(name) ?? fallback.clone()
 }
 
-/// Serves the app on `HOST:PORT` until the process is stopped. On Linux this is Blood's `io_uring`
-/// loop. One process, one thread: every request runs to its end before the next one starts.
+/// Serves the app on `HOST:PORT` until the process is stopped. Blood uses `io_uring` on Linux, or
+/// `epoll` where that is blocked, as in Docker. One process, one thread: every request runs to its end before the next one starts.
 /// `MAX_CONNECTIONS` is how many may be open at once; the next one is closed right away.
 pub fn serve() needs { http.App, std.sys.Env, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
     let host = env("HOST", "127.0.0.1")

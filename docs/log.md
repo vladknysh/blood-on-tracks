@@ -77,3 +77,13 @@ The working name was "redline". Vlad called it boring and picked **Blood on Trac
 - **Our miss, found by `blood lint`:** an unexpected error gave a 500 page and wrote nothing anywhere. Now it writes a line to
   stderr, in new apps too, with a test.
 - `test/image.sh` runs both suites against a Docker image, so we check the same images that we measure.
+
+## 02:35 A reviewer stopped the benchmark before it ran
+A fresh agent got one job: prove that the numbers would be wrong. It found ten things, and most were real. Fixed before the first official run:
+- **The load generator's own failure counted as the app's.** Now such a result says "at least".
+- **The search never ended** for some limits under 1,900 users, because of rounding. We ran it against pretend apps with a known
+  limit, and that found one more bug: a later pass erased the "at least" mark.
+- **We had lifted our own connection limit, but not the one in two rivals' code.** All are at 300,000 now.
+- **The 5 minute hold never reached the table.** It is the main number now.
+- Requests still open at the end weren't counted, and those are the slowest ones. Each result also names its build now.
+- The docs said Blood uses `io_uring` here. Docker blocks it, so it is `epoll`.
