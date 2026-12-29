@@ -1,9 +1,9 @@
-# Report: the first 12 hours
+# Report: the first night
 
 **Blood on Tracks works, and it holds about 8 times more users than Rails 8 on the same small simulated server. It also does far less
 than Rails, and it loses to Fastify.**
 
-29 December 2026, 01:05 to 13:05. AI agents wrote the code, a person set the goal and the rules.
+29 December 2026, 01:05 to 11:35. AI agents wrote the code, a person set the goal and the rules.
 
 ## What works
 

@@ -1,6 +1,6 @@
 # Plan
 
-Shift: 29 December 2026, 01:05 to 13:05 Kyiv.
+Shift: 29 December 2026, 01:05 to 11:35 Kyiv.
 
 - [x] Read the method, both existing projects, Blood's skill
 - [x] App contract (`docs/app.md`) and shared HTTP tests (`test/app.test.mjs`)

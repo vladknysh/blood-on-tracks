@@ -128,7 +128,7 @@ A fresh agent got one job: prove that the numbers would be wrong. It found ten t
 - **A wrong guess:** we thought Vein's pages are slow because its helper works out the plural of "like" for each post. Without the helper: 772 per second, with it: 785.
   So we don't know the reason.
 
-## 11:55 A last reviewer tried to disprove the README
+## 11:31 A last reviewer tried to disprove the README
 It recomputed every number from the raw rows. The table and the chart were right. Ten claims around them went too far, and we checked and fixed them:
 - **The biggest: which server we compare with.** The challenge's leaderboard isn't from the $12 droplet but from a faster box. On the droplet the cut down Rails
   held 3,500 users, not 9,000. So a real $12 server will probably hold fewer users than our tables say.
