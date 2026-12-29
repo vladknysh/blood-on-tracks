@@ -12,7 +12,7 @@ COPY workspace.blood package.lock ./
 COPY tracks tracks
 COPY cli cli
 COPY examples examples
-RUN --mount=type=cache,target=/root/.cache/blood BLOOD_TOOLCHAIN=local /opt/blood/blood build feed.main -o /feed
+RUN --mount=type=cache,target=/root/.cache/blood BLOOD_TOOLCHAIN=local /opt/blood/blood build feed.main --opt 3 --lto full -o /feed
 
 FROM ubuntu:24.04
 RUN useradd --system app
