@@ -70,15 +70,17 @@ In his later work a run doesn't count when a load generator uses over 75% of its
 
 ## Why a quarter of a core
 
-One M4 core is much faster than a cheap vCPU. The challenge publishes how much CPU its entries need per request on its real server, so we
-ran two of them here with their published number of users:
+One M4 core is much faster than a cheap vCPU. The challenge publishes the CPU time per request and the score of its entries on its real
+server. We run two of them, so we can compare. Each at its own limit:
 
-| Entry | Users | The challenge's server | One M4 core | Times faster |
+| Entry | CPU per request there | Here | Users there | Users here, in a quarter of a core |
 |---|--:|--:|--:|--:|
-| Fastify | 57,000 | 128 µs | 29 µs | 4.4 |
-| `rails-metal` | 9,000 | 1,043 µs | 562 µs | 1.9 |
+| Fastify | 128 µs | 28 µs | 57,000 | 73,080 |
+| `rails-metal` | 1,043 µs | 255 µs | 9,000 | 9,330 |
 
-A quarter of a core fits Fastify and is too slow for `rails-metal`, so **our setup may be too hard on Ruby.** No single number fits both. To check
+Both need 4 to 5 times less CPU here, so a quarter is a fair size. Fastify stopped at 77% of the CPU on the real server, so something else limited it there. We chose the quarter
+before these results, from Fastify at 57,000 users on a whole core (29 µs). `rails-metal` at 9,000 users on a whole core needed 562 µs, which made us
+fear that a quarter is too hard on Ruby. At its limit it does its work in bigger groups and needs less. To check
 that the choice doesn't decide the winner, we also run Rails and our app on a whole core (`QUOTA=100000`). There the fastest apps don't
 reach their limit: at about 190,000 connections Docker's Linux runs out of open files.
 

@@ -11,7 +11,7 @@ Shift: 29 December 2026, 01:05 to 13:05 Kyiv.
 - [x] Harness in `bench/`
 - [x] Generators, migrations command, console
 - [x] The same app in Vein
-- [ ] **Now: first official run, when the machine is quiet**
-- [ ] Profile, fix, measure again
+- [x] First official run (the third try, see the log)
+- [ ] **Now: the last checks of the run, then the results in the README**
 - [ ] From 11:30: no features. Fresh clone, review, report
 

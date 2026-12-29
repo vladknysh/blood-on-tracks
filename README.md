@@ -84,7 +84,34 @@ all three.
 
 ## Benchmark
 
-Not measured yet. The numbers will be here with their limits, and also if we lose.
+How many people can browse the same feed app at once before it gets slow? **Simulated on a Mac mini M4, 29 December 2026:**
+
+![Users held for 5 minutes. JSON API: Fastify 73,080, Blood on Tracks 64,780, Vein 51,690, cut down Rails 9,330, Rails 8 8,270. HTML pages: Blood on Tracks 39,240, Vein 13,870, Rails 8 4,720](docs/img/benchmark.png)
+
+| App | API: users held 5 minutes | API: median of 5 rounds (lowest to highest) | Pages: users held 5 minutes | Pages: median of 5 rounds (lowest to highest) | CPU per API request | App memory, API |
+|---|--:|--:|--:|--:|--:|--:|
+| Fastify, from the challenge | **73,080** | 80,980 (70,000 to 85,840) | | | 28 µs | 1,078 MB |
+| Blood on Tracks | **64,780** | 64,780 (62,920 to 64,780) | **39,240** | 39,240 (37,020 to 40,410) | 37 µs | 32 MB |
+| Vein | **51,690** | 51,690 (every round) | **13,870** | 14,600 (13,380 to 14,600) | 46 µs | 32 MB |
+| Rails without Active Record or views, from the challenge | **9,330** | 9,820 (9,000 to 9,820) | | | 255 µs | 209 MB |
+| Rails 8, as people write it | **8,270** | 8,270 (7,800 to 8,270) | **4,720** | 4,970 (4,420 to 4,970) | 290 µs | 170 MB |
+
+- **We lose to Fastify** on the JSON API, by about 11%. It needs 34 times more memory for that.
+- **About 8 times more users than Rails 8**, on both. Part of that is the language, part is that we do much less. See the next section.
+- One "user" opens a page about every 10 seconds, so 10,000 users are about 1,060 requests per second.
+- A pass means 95% of answers in under 0.5 seconds, 99% in under 1 second and fewer than 1% errors. In these 158 runs no
+  answer had the wrong content.
+
+**What these numbers don't show**
+
+- What a real $12 server holds. This is a container with a quarter of one fast core and 2 GB, without a real network.
+  [REAL-SERVER.md](bench/REAL-SERVER.md) is the guide for a real one. Nobody has run it yet.
+- Your app. This one has three tables, small pages and few writes. Nothing waits for another service.
+- Every query. Blood's own SQLite engine is new and picks a slow way for some of them. We rewrote the main query to help it.
+- Small gaps. Under 10% between two apps means nothing here.
+
+[The method](docs/method.md), whose it is, and every mistake we found in our own setup: [build log](docs/log.md). Raw results, the thrown away
+ones too: [bench/results](bench/results).
 
 ## What Rails does that this doesn't
 
