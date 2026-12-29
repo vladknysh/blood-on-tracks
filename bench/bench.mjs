@@ -16,11 +16,12 @@ import { availableParallelism, cpus } from 'node:os'
 const here = import.meta.dirname
 const results = process.env.RESULTS ?? `${here}/results/runs.jsonl`
 const HOLD = process.env.HOLD ?? '30s', RAMP = process.env.RAMP ?? '20s', WARM = process.env.WARM ?? '15s'
+const QUOTA = Number(process.env.QUOTA ?? 25000) // microseconds of CPU in every 100,000
 const secret = 'twelve-dollar-challenge'
 const env = { SQLITE_PATH: '/data/feed.db', JWT_SECRET: secret, HOST: '0.0.0.0', PORT: '3000' }
 
 const apps = {
-  tracks: { image: 'tracks-feed', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 75000 },
+  tracks: { image: 'tracks-feed', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 55000 },
   vein: { image: 'bench-vein', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 40000 },
   rails: { image: 'bench-rails', env: {}, pages: true, start: 7500 },
   'rails-metal': { image: 'bench-rails-metal', env: {}, start: 9000 },
@@ -58,7 +59,7 @@ function setup() {
 // The small server: a quarter of one core, 2 GB, no swap, a fresh copy of the data. A quarter, because the challenge's Fastify
 // entry needs 128 µs of CPU per request on the challenge's real server and 29 µs here. QUOTA=100000 gives the whole core. Everything else runs on the other CPUs.
 // A real server needs no limits, it is small.
-const limits = ['--cpuset-cpus', '0', '--cpu-period', '100000', '--cpu-quota', process.env.QUOTA ?? '25000', '--memory', '2g', '--memory-swap', '2g', '--sysctl', 'net.ipv4.ip_local_port_range=1024 65535']
+const limits = ['--cpuset-cpus', '0', '--cpu-period', '100000', '--cpu-quota', `${QUOTA}`, '--memory', '2g', '--memory-swap', '2g', '--sysctl', 'net.ipv4.ip_local_port_range=1024 65535']
 async function start(app) {
   stop()
   onServer('run', '--rm', '--name', 'bench-helper', '-v', 'bench-seed:/seed:ro', '-v', 'bench-data:/data', 'alpine', 'sh', '-c', 'rm -f /data/*; cp /seed/feed.db /data/feed.db; chmod -R 777 /data; sync')
@@ -109,6 +110,7 @@ async function load(app, args) {
   stop()
   // Our own limits: a tired load generator makes the server look slow. It has 2 CPUs here.
   if (r.loadgen_cpus > (SERVER ? availableParallelism() : 2) * 0.8 || r.loadgen_late > 50) r.loadgen_limited = true
+  if (r.why?.some(w => w.includes('too many open files'))) r.generator_failed = true // the limit of Docker's Linux, not of the app
   return r
 }
 
@@ -176,12 +178,12 @@ async function search(kind, app, workload, guess, extra) {
 const rows = () => existsSync(results) ? readFileSync(results, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : []
 const lists = (a, w) => a.split(',').flatMap(app => (w ?? 'api').split(',').filter(k => k === 'api' || apps[app].pages).map(k => [app, k]))
 const [cmd, a, w, n] = process.argv.slice(2)
-process.on('exit', stop)
+if (cmd && cmd !== 'setup' && cmd !== 'table') process.on('exit', stop) // a look at the table must not stop a run
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1))
 
 if (cmd === 'setup') setup()
 else if (cmd === 'probe') await probe('probe', a, w, Number(n))
-else if (cmd === 'search') for (const [app, k] of lists(a, w)) await search('search', app, k, apps[app].start * (k === 'pages' ? 0.6 : 1))
+else if (cmd === 'search') for (const [app, k] of lists(a, w)) await search('search', app, k, apps[app].start * (k === 'pages' ? 0.6 : 1) * (QUOTA > 25000 ? 3 : 1))
 else if (cmd === 'rounds') {
   for (let round = 1; round <= Number(n ?? 5); round++) {
     // The same short run at the start of each round. If its numbers move, the computer changed, not the apps.

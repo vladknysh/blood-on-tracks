@@ -108,7 +108,14 @@ A fresh agent got one job: prove that the numbers would be wrong. It found ten t
 - 5 rounds in shuffled order and a 5 minute hold for each app: 158 runs, 29.8 million requests, none with wrong content. The load generator never
   used over 0.3 CPUs, and the same check at the start of each round moved by 4%.
 - JSON API, users held for 5 minutes: **Fastify 73,080, ours 64,780, Vein 51,690, cut down Rails 9,330, Rails 8 8,270.** Pages: ours 39,240,
-  Vein 13,870, Rails 8 4,720.
+  Vein 13,870, Rails 8 4,970 (corrected at 10:50, see below).
 - **The simulation looks better than we feared.** The challenge measured 9,000 users for its Rails entry on a real server, we get 9,330.
   Fastify had 57,000 there and has 73,080 here.
-- In the long hold Fastify had to go down twice, Vein's pages, our normal Rails app's pages and the cut down Rails once. A 30 second test flatters.
+- In the long hold Fastify had to go down twice, Vein's pages and the cut down Rails once. A 30 second test flatters.
+
+## 10:50 We published a wrong number for Rails, for a few minutes
+- The README said Rails holds 4,720 users on HTML pages. **It holds 4,970.** Its five minute test had failed because we stopped the server ourselves:
+  the command that prints the table also removed the test's containers when it ended.
+- We found it when the same thing hit the next run: 100% errors in the first second is a crash, not a limit. Then we looked for the same mark
+  in all runs, and only these two had it.
+- The table can't stop a run now, and Rails got its test again. The spoiled run stays in the raw results, marked `invalid`.
