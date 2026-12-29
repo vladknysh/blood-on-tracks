@@ -131,6 +131,8 @@ file uploads, WebSockets, caching, translations, an asset pipeline, other databa
 
 - [Vein](https://github.com/igbanam/vein) is a Rails-like framework in Blood with far more in it: generators, jobs, mail,
   live pages, sign-in. If you want to build something in Blood, look at Vein first.
+- [Blood Red](https://github.com/rubys/blood-red) by Sam Ruby is another small one, with live pages and models that check themselves.
+  Its [own comparison with Rails](https://intertwingly.net/blog/2026/12/24/Blood-Red.html) uses a different app and method, so its numbers and ours can't be put side by side.
 - [blood-on-rails](https://github.com/HarryMattocks/blood-on-rails) compiles the Rails app you already have.
 - The benchmark's app, data and user behaviour come from Arjay McCandless's
   [$12 Server Challenge](https://github.com/arjaythedev/twelve-dollar-server-challenge) and

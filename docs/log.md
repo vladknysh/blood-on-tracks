@@ -135,3 +135,20 @@ It recomputed every number from the raw rows. The table and the chart were right
 - "34 times more memory" for Fastify counted only the app. With the memory of its connections it is about 4 times.
 - The whole core check was one short search for two apps, not proof that the order never changes.
 - We say now that the gap to Rails is 8 times for people browsing, and 4.5 to 5.7 times in raw requests.
+
+## 12:15 Second round: where does the time go?
+- **The benchmark moved to its own Linux VM.** Same Mac, but now 4 CPUs and 6 GB only for this. Old and new numbers are never mixed: every app is measured again.
+- **The one instruction.** `perf` on a single post showed 26% of all CPU time on one line of libc that copies memory. The caller was not our code
+  and not SQLite: it was Blood's connection pool. It takes the connection out for each query and puts it back, and the connection is one value of 7 KB. About ten copies per query.
+- **Fix:** an app here is one process with one thread, so nobody ever waits for the connection. `tracks.Database` keeps it in place (about 250 lines). A small query went from 3.0 to 1.1 µs.
+- **A subquery that costs more than a join.** Counting the likes of one post in a subquery took 11.4 µs, the same count as a join 3.7 µs. Real SQLite doesn't care (4.8 and 5.0), so Rails
+  and Fastify keep theirs. Vein uses Blood's engine too, so its version got the same change.
+- **Together, on a whole core under `perf`: a single post went from 39,400 to 119,200 requests per second. The feed only from 19,400 to about 21,500.**
+- **Tried and dropped:** more connections for reading (no change), a profile guided build (the queries we timed got slower), three small queries like Rails' `includes` (slower), one query per post (twice as slow).
+- **Found on the way:** Blood's SQL engine answers some correct queries with "internal error", for example a count in a subquery on top of a `WITH`. We don't use them.
+
+## 12:25 A preview, before the long run tonight
+- One short run per app on a quarter of a core, requests per second without think time. One post: **ours 29,639, Fastify 18,719**, ours before 9,970. The feed:
+  **Fastify 7,869, ours 5,101**, ours before 4,421. The feed is still where Fastify wins, because real SQLite answers its query in half the time.
+- We could split the feed into queries that fit this data and this engine better. We don't: nobody would write an app that way.
+- The user counts in the README are from the first night, before these changes.

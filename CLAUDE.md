@@ -16,7 +16,8 @@ node bench/bench.mjs                           # lists the benchmark's commands
 ```
 
 `CHALLENGE` is a clone of github.com/arjaythedev/twelve-dollar-server-challenge with its seed built. Never serve the seed
-itself, the app writes to it. Ruby and Node apps run in containers only.
+itself, the app writes to it. Ruby and Node apps run in containers only. `DOCKER_HOST` moves the whole benchmark to another Docker,
+for example a VM of its own. Never mix results of two machines in one table.
 
 ## Conventions
 
