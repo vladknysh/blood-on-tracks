@@ -1,9 +1,9 @@
-// The load generator: one goroutine is one person browsing the feed, with time to read.
+// The load generator: many people browsing the feed, with time to read.
 //
 // It follows bench/load.js of the $12 Server Challenge (MIT, Arjay McCandless) step by step:
 // list, read 3-7 s, open a post, read 3-8 s, like it (15%), write a post (2%), rest 5-15 s.
 // We need our own because k6 can't hold tens of thousands of users in this machine's memory.
-// bench/README.md shows the two side by side.
+// `bench.mjs k6` runs the two one after the other.
 //
 //	loadgen -url http://box:3000 -users 5000 -ramp 20s -hold 60s             his API
 //	loadgen -url http://box:3000 -users 5000 -pages                          the same visit on HTML pages
@@ -81,9 +81,9 @@ var (
 	wrong     atomic.Int64 // answered, but not with the content we asked for
 	reasons   sync.Map     // first few failures, by text
 	late      hist         // how late our own timers fire: high means the generator is the limit
-	measuring atomic.Bool    // a request counts when it starts in the measured time, also if it ends later
-	open      atomic.Int64   // counted requests without an answer yet
-	warming   atomic.Bool
+	measuring atomic.Bool  // a request counts when it starts in the measured time, also if it ends later
+	open      atomic.Int64 // counted requests without an answer yet
+	stopped   atomic.Bool
 )
 
 func fail(why string) {
@@ -250,24 +250,6 @@ func between(lo, hi float64) time.Duration {
 	return time.Duration((lo + rand.Float64()*(hi-lo)) * float64(time.Second))
 }
 
-func (c *client) rest(stop <-chan struct{}, d time.Duration) bool {
-	if warming.Load() {
-		d = 0
-	}
-	due := time.Now().Add(d)
-	t := time.NewTimer(d)
-	select {
-	case <-stop:
-		t.Stop()
-		return false
-	case <-t.C:
-		if measuring.Load() {
-			late.add(time.Since(due))
-		}
-		return true
-	}
-}
-
 var postID = regexp.MustCompile(`"id":(\d+)`)
 var postLink = regexp.MustCompile(`<a href="/web/posts/(\d+)">`)
 var userLink = regexp.MustCompile(`href="(/web/users/[^"]+)"`)
@@ -279,75 +261,105 @@ func check(a answer, ok bool, what string) {
 	}
 }
 
-func browse(c *client, me token, stop <-chan struct{}) {
-	auth := "Authorization: Bearer " + me.Token + "\r\nContent-Type: application/json\r\n"
-	for i := 0; ; i++ {
-		if i == 0 && !c.rest(stop, between(0, 5)) {
-			return
+// One person between two requests is only this struct and a timer. A goroutine for each would need 9 KB for its stack,
+// and 150,000 people would fill the memory.
+type person struct {
+	*client
+	me     token
+	next   func(*person) time.Duration // the next step, which returns how long the person rests after it
+	id     string                      // the post being read
+	author string                      // its author's page, only for -pages
+	visit  int
+	due    time.Time
+}
+
+// Each timer runs this in a goroutine that ends with the step.
+func (p *person) wake() {
+	if stopped.Load() {
+		return
+	}
+	if measuring.Load() {
+		late.add(time.Since(p.due))
+	}
+	p.rest(p.next(p))
+}
+
+func (p *person) rest(d time.Duration) {
+	p.due = time.Now().Add(d)
+	time.AfterFunc(d, p.wake)
+}
+
+func (p *person) openList() time.Duration {
+	list, link := "/feed", postID
+	if *pages {
+		list, link = "/web/posts", postLink
+	}
+	a, ok := p.do("list", "GET", list, "", "")
+	if !ok {
+		return between(3, 7)
+	}
+	ids := link.FindAllSubmatch(a.body, -1)
+	check(a, len(ids) == 20, "the list doesn't have 20 posts")
+	p.id = "1"
+	if len(ids) > 0 {
+		p.id = string(ids[rand.IntN(len(ids))][1])
+	}
+	p.next = (*person).openPost
+	return between(3, 7)
+}
+
+func (p *person) openPost() time.Duration {
+	p.next = (*person).act
+	if *pages {
+		a, ok := p.do("post", "GET", "/web/posts/"+p.id, "", "")
+		check(a, !ok || bytes.Contains(a.body, []byte(`id="post_`+p.id+`"`)) && bytes.HasSuffix(bytes.TrimSpace(a.body), []byte("</html>")), "not the post's page")
+		p.author = ""
+		if u := userLink.FindSubmatch(a.body); u != nil {
+			p.author = string(u[1])
 		}
-		list, link := "/feed", postID
-		if *pages {
-			list, link = "/web/posts", postLink
+	} else {
+		a, ok := p.do("post", "GET", "/posts/"+p.id, "", "")
+		check(a, !ok || bytes.HasPrefix(a.body, []byte(`{"post":{"id":`+p.id+`,`)), "not the post we asked for")
+	}
+	return between(3, 8)
+}
+
+// Likes or looks at the author, sometimes writes, and rests before the next visit.
+func (p *person) act() time.Duration {
+	likes, writes := rand.Float64() < 0.15, rand.Float64() < 0.02
+	note := ""
+	if writes {
+		note = fmt.Sprintf("%s says hi at %s (%d)", p.me.Username, time.Now().UTC().Format(time.RFC3339Nano), p.visit)
+	}
+	if *pages {
+		if likes && p.author != "" {
+			a, ok := p.do("user", "GET", p.author, "", "")
+			check(a, !ok || bytes.Contains(a.body, []byte(`<p class="count">`)), "not the user's page")
 		}
-		a, ok := c.do("list", "GET", list, "", "")
-		if !ok {
-			if !c.rest(stop, between(3, 7)) {
-				return
-			}
-			continue
-		}
-		ids := link.FindAllSubmatch(a.body, -1)
-		check(a, len(ids) == 20, "the list doesn't have 20 posts")
-		if len(ids) == 0 {
-			ids = [][][]byte{{nil, []byte("1")}}
-		}
-		id := string(ids[rand.IntN(len(ids))][1])
-		a.body, ids = nil, nil // 5 KB for each person who is reading would fill the memory
-		if !c.rest(stop, between(3, 7)) {
-			return
-		}
-		note := fmt.Sprintf("%s says hi at %s (%d)", me.Username, time.Now().UTC().Format(time.RFC3339Nano), i)
-		if *pages {
-			a, ok = c.do("post", "GET", "/web/posts/"+id, "", "")
-			check(a, !ok || bytes.Contains(a.body, []byte(`id="post_`+id+`"`)) && bytes.HasSuffix(bytes.TrimSpace(a.body), []byte("</html>")), "not the post's page")
-			if !c.rest(stop, between(3, 8)) {
-				return
-			}
-			if rand.Float64() < 0.15 {
-				if u := userLink.FindSubmatch(a.body); u != nil {
-					a, ok = c.do("user", "GET", string(u[1]), "", "")
-					check(a, !ok || bytes.Contains(a.body, []byte(`<p class="count">`)), "not the user's page")
-				}
-			}
-			if rand.Float64() < 0.02 {
-				c.do("form", "GET", "/web/posts/new", "", "")
-				a, ok = c.do("create", "POST", "/web/posts", "Content-Type: application/x-www-form-urlencoded\r\nSec-Fetch-Site: same-origin\r\nOrigin: http://"+c.host+"\r\n",
-					"post%5Busername%5D="+me.Username+"&post%5Bbody%5D="+strings.ReplaceAll(note, " ", "+"))
-				check(a, !ok || a.status == 303, "the form wasn't accepted")
-				if at := strings.Index(a.location, "/web/posts/"); ok && at >= 0 {
-					a, ok = c.do("post", "GET", a.location[at:], "", "")
-					check(a, !ok || bytes.Contains(a.body, []byte(me.Username+" says hi")), "the new post isn't there")
-				}
-			}
-		} else {
-			a, ok = c.do("post", "GET", "/posts/"+id, "", "")
-			check(a, !ok || bytes.HasPrefix(a.body, []byte(`{"post":{"id":`+id+`,`)), "not the post we asked for")
-			if !c.rest(stop, between(3, 8)) {
-				return
-			}
-			if rand.Float64() < 0.15 {
-				a, ok = c.do("like", "POST", "/posts/"+id+"/like", auth, "")
-				check(a, !ok || bytes.HasPrefix(a.body, []byte(`{"liked":true`)), "the like wasn't stored")
-			}
-			if rand.Float64() < 0.02 {
-				a, ok = c.do("create", "POST", "/posts", auth, `{"body":"`+note+`"}`)
-				check(a, !ok || a.status == 201 && bytes.Contains(a.body, []byte(note)), "the new post wasn't returned")
+		if writes {
+			p.do("form", "GET", "/web/posts/new", "", "")
+			a, ok := p.do("create", "POST", "/web/posts", "Content-Type: application/x-www-form-urlencoded\r\nSec-Fetch-Site: same-origin\r\nOrigin: http://"+p.host+"\r\n",
+				"post%5Busername%5D="+p.me.Username+"&post%5Bbody%5D="+strings.ReplaceAll(note, " ", "+"))
+			check(a, !ok || a.status == 303, "the form wasn't accepted")
+			if at := strings.Index(a.location, "/web/posts/"); ok && at >= 0 {
+				a, ok = p.do("post", "GET", a.location[at:], "", "")
+				check(a, !ok || bytes.Contains(a.body, []byte(p.me.Username+" says hi")), "the new post isn't there")
 			}
 		}
-		if !c.rest(stop, between(5, 15)) {
-			return
+	} else {
+		auth := "Authorization: Bearer " + p.me.Token + "\r\nContent-Type: application/json\r\n"
+		if likes {
+			a, ok := p.do("like", "POST", "/posts/"+p.id+"/like", auth, "")
+			check(a, !ok || bytes.HasPrefix(a.body, []byte(`{"liked":true`)), "the like wasn't stored")
+		}
+		if writes {
+			a, ok := p.do("create", "POST", "/posts", auth, `{"body":"`+note+`"}`)
+			check(a, !ok || a.status == 201 && bytes.Contains(a.body, []byte(note)), "the new post wasn't returned")
 		}
 	}
+	p.visit++
+	p.next = (*person).openList
+	return between(5, 15)
 }
 
 func cpu() time.Duration {
@@ -384,7 +396,7 @@ func main() {
 				}
 			})
 		}
-		time.Sleep(3 * time.Second)
+		time.Sleep(10 * time.Second) // warm up
 	} else {
 		var tokens []token
 		raw, err := os.ReadFile(*tokenAt)
@@ -396,21 +408,29 @@ func main() {
 			os.Exit(2)
 		}
 		if *warm > 0 {
-			warming.Store(true)
 			cool := make(chan struct{})
 			var crew sync.WaitGroup
 			for i := range 16 {
-				crew.Go(func() { browse(connect(i), tokens[i], cool) })
+				crew.Go(func() {
+					p := &person{client: connect(i), me: tokens[i], next: (*person).openList}
+					for {
+						select {
+						case <-cool:
+							return
+						default:
+							p.next(p)
+						}
+					}
+				})
 			}
 			time.Sleep(*warm)
 			close(cool)
 			crew.Wait()
-			warming.Store(false)
 		}
 		start := time.Now()
 		for i := range *users {
 			time.Sleep(time.Until(start.Add(*ramp * time.Duration(i) / time.Duration(*users))))
-			wg.Go(func() { browse(connect(i), tokens[i%len(tokens)], stop) })
+			(&person{client: connect(i), me: tokens[i%len(tokens)], next: (*person).openList}).rest(between(0, 5))
 		}
 		time.Sleep(5 * time.Second) // the last ones pick their first moment
 	}
@@ -426,6 +446,7 @@ func main() {
 		time.Sleep(10 * time.Millisecond)
 	}
 	close(stop)
+	stopped.Store(true)
 
 	n := all.count()
 	bad := failed.Load() + wrong.Load()

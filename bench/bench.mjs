@@ -15,15 +15,15 @@ import { availableParallelism, cpus } from 'node:os'
 
 const here = import.meta.dirname
 const results = process.env.RESULTS ?? `${here}/results/runs.jsonl`
-const HOLD = process.env.HOLD ?? '30s', RAMP = process.env.RAMP ?? '20s', WARM = process.env.WARM ?? '8s'
+const HOLD = process.env.HOLD ?? '30s', RAMP = process.env.RAMP ?? '20s', WARM = process.env.WARM ?? '15s'
 const secret = 'twelve-dollar-challenge'
 const env = { SQLITE_PATH: '/data/feed.db', JWT_SECRET: secret, HOST: '0.0.0.0', PORT: '3000' }
 
 const apps = {
-  tracks: { image: 'tracks-feed', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 60000 },
-  vein: { image: 'bench-vein', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 60000 },
-  rails: { image: 'bench-rails', env: {}, pages: true, start: 25000 },
-  'rails-metal': { image: 'bench-rails-metal', env: {}, start: 50000 },
+  tracks: { image: 'tracks-feed', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 55000 },
+  vein: { image: 'bench-vein', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 40000 },
+  rails: { image: 'bench-rails', env: {}, pages: true, start: 5500 },
+  'rails-metal': { image: 'bench-rails-metal', env: {}, start: 4500 },
   fastify: { image: 'bench-fastify', env: {}, start: 60000 },
 }
 
@@ -55,9 +55,10 @@ function setup() {
   sh(`gzip -c "${challenge}/seed/feed.db" | ssh ${SERVER} 'gunzip | docker run --rm -i -v bench-seed:/seed alpine sh -c "cat > /seed/feed.db"'`)
 }
 
-// The small server: 1 CPU, 2 GB, no swap, a fresh copy of the data. Everything else runs on the other CPUs.
+// The small server: a quarter of one core, 2 GB, no swap, a fresh copy of the data. A quarter, because the challenge's Fastify
+// entry needs 128 µs of CPU per request on the challenge's real server and 31 µs here. QUOTA=100000 gives the whole core. Everything else runs on the other CPUs.
 // A real server needs no limits, it is small.
-const limits = ['--cpuset-cpus', '0', '--cpus', '1', '--memory', '2g', '--memory-swap', '2g', '--sysctl', 'net.ipv4.ip_local_port_range=1024 65535']
+const limits = ['--cpuset-cpus', '0', '--cpu-period', '100000', '--cpu-quota', process.env.QUOTA ?? '25000', '--memory', '2g', '--memory-swap', '2g', '--sysctl', 'net.ipv4.ip_local_port_range=1024 65535']
 async function start(app) {
   stop()
   onServer('run', '--rm', '--name', 'bench-helper', '-v', 'bench-seed:/seed:ro', '-v', 'bench-data:/data', 'alpine', 'sh', '-c', 'rm -f /data/*; cp /seed/feed.db /data/feed.db; chmod -R 777 /data; sync')
@@ -66,7 +67,7 @@ async function start(app) {
     '--ulimit', 'nofile=1048576:1048576', '-v', 'bench-data:/data', ...vars, apps[app].image)
   for (let i = 0; ; i++) {
     try { onServer('run', '--rm', '--name', 'bench-helper', '--network', 'container:bench-server', 'alpine', 'wget', '-qO-', '-T', '2', 'http://127.0.0.1:3000/health'); break }
-    catch { if (i > 40) throw `${app} did not start: ${onServer('logs', 'bench-server')}` ; await sleep(250) }
+    catch { if (i > 200) throw `${app} did not start: ${onServer('logs', 'bench-server')}` ; await sleep(250) }
   }
 }
 function stop() { try { onServer('rm', '-f', '-v', 'bench-server') } catch {} }

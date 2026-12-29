@@ -87,3 +87,12 @@ A fresh agent got one job: prove that the numbers would be wrong. It found ten t
 - **The 5 minute hold never reached the table.** It is the main number now.
 - Requests still open at the end weren't counted, and those are the slowest ones. Each result also names its build now.
 - The docs said Blood uses `io_uring` here. Docker blocks it, so it is `epoll`.
+
+## 04:40 The first official run lasted four minutes
+- **The load generator gave up before our app did.** At 153,600 users it used 2.9 CPUs, mostly to clean its own memory: each person was a
+  goroutine with 9 KB. Now a person who is reading is only a timer. The same load needs 0.7 CPUs.
+- **Next wall:** at 240,000 users Docker's Linux ran out of open files. That is not the app's limit, so we needed a slower server, which
+  is also closer to a cheap one. The challenge publishes CPU time per request for its entries. Fastify needs 128 µs there and 31 µs here, so the server
+  gets a quarter of a core.
+- **Almost unfair to Rails:** our first quarter was 2.5 ms of every 10 ms. Rails then needed 833 µs per request and failed at 5,000 users.
+  With Docker's default slices it is 471 µs and passes. Our own app showed no sign of trouble, so only a look at Rails' numbers found it.

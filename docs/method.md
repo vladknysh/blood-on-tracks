@@ -52,13 +52,13 @@ In his later work a run doesn't count when a load generator uses over 75% of its
 - The API, the schema, the seed script, his 42 checks and his rules: no caching between requests, and a write
   is on disk before the answer.
 - The user above, the pass limits, the search for the limit, and a last 5 minute hold.
-- 1 CPU, 2 GB, no swap, a fresh copy of the database for every run.
+- One slow CPU, 2 GB, no swap, a fresh copy of the database for every run.
 
 ## What is different here
 
 | | He | We |
 |---|---|---|
-| Server | A rented DigitalOcean box, x86-64 | **Simulated on a Mac mini M4**: a Linux container with 1 CPU and 2 GB. One M4 core is much faster than a cheap shared vCPU, so **our user counts are far too high for a real $12 server.** Only compare the apps with each other |
+| Server | A rented DigitalOcean box, x86-64 | **Simulated on a Mac mini M4**: a Linux container with a quarter of one core and 2 GB. See below why a quarter. **Our user counts are not what a real $12 server holds.** Only compare the apps with each other |
 | Network | Real, between two machines | The load generator shares the container's network. No network card, no lost packets |
 | Load generator | k6 | Our own in Go, because k6 needs more memory than we have. It follows his script step by step. `bench.mjs k6` runs both, one after the other |
 | Search | Within 250 users, one 5 minute hold | Within 5%, 30 second holds, 5 rounds in shuffled order, then a 5 minute hold |
@@ -67,6 +67,25 @@ In his later work a run doesn't count when a load generator uses over 75% of its
 | `io_uring` | Possible on his box | Blocked by Docker, so both Blood apps use `epoll` |
 | Pages | JSON only | JSON, and a similar visit on HTML pages, because pages are what Rails is for |
 | Checks | Status codes | The content too: 20 posts in the list, the right post, the like stored |
+
+## Why a quarter of a core
+
+One M4 core is much faster than a cheap vCPU. The challenge publishes how much CPU its entries need per request on its real server, so we
+ran two of them here with their published number of users:
+
+| Entry | Users | The challenge's server | One M4 core | Times faster |
+|---|--:|--:|--:|--:|
+| Fastify | 57,000 | 128 µs | 31 µs | 4.1 |
+| `rails-metal` | 9,000 | 1,043 µs | 562 µs | 1.9 |
+
+A quarter of a core fits Fastify and is too slow for `rails-metal`, so **our setup may be too hard on Ruby.** No single number fits both. To check
+that the choice doesn't decide the winner, we also run Rails and our app on a whole core (`QUOTA=100000`). There the fastest apps don't
+reach their limit: at about 190,000 connections Docker's Linux runs out of open files.
+
+The quarter is 25 ms of every 100 ms, Docker's default. So an answer can wait up to 75 ms for the next turn, and p95 includes that.
+We first tried 2.5 ms of every 10 ms. That made Rails need 833 µs per request, not 471 µs, which would have been unfair.
+
+## Small differences
 
 Small differences that stay: Vein sends an `ETag`, a request id and a content security policy, which costs it a little. We took the `ETag`
 and the request id out of Rails, because our app has neither.
