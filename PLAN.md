@@ -7,9 +7,11 @@ Shift: 29 December 2026, 01:05 to 13:05 Kyiv.
 - [x] Rails app in `apps/rails`
 - [x] Thin slice (route, controller, SQLite, template, test)
 - [x] Feed app in Blood on Tracks passes both suites
-- [ ] Public repo
-- [ ] **Now: harness in `bench/`, first run**
-- [ ] Generators, migrations command, console
+- [x] Public repo
+- [x] Harness in `bench/`
+- [x] Generators, migrations command, console
+- [x] The same app in Vein
+- [ ] **Now: first official run, when the machine is quiet**
 - [ ] Profile, fix, measure again
 - [ ] From 11:30: no features. Fresh clone, review, report
 

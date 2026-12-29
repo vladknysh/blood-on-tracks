@@ -1,0 +1,74 @@
+namespace feed
+
+/// A stored post. The seed keeps `created_at` as text, so it is a `str` and not a `vein.record.Time`,
+/// and the database's default writes it.
+@derive(sql.Table, vein.record.Model, Eq, Show)
+@sql.Table(name: "posts")
+@vein.record.Model(timestamps: false)
+pub struct Post {
+    pub id: i64
+    pub user_id: i64
+    pub body: str
+    pub created_at: str
+}
+
+/// What a new post is made of.
+@derive(vein.record.Draft, vein.model.Validate)
+pub struct PostDraft {
+    pub user_id: i64
+    @vein.model.Validate(presence: true, max: 500)
+    pub body: str
+}
+
+impl vein.model.Normalize for PostDraft {
+    fn normalize(mut x: PostDraft) { x.body = x.body.trim() }
+}
+
+/// Stores `draft`, trimmed. `Invalid` when it breaks a rule, and then nothing is written.
+pub fn Post.create(move draft: PostDraft) -> Post needs { sql.Db, std.sys.Clock } fails { vein.record.Error } {
+    vein.model.Normalize.normalize(mut draft)
+    vein.record.create<Post, PostDraft>(draft)?
+}
+
+/// Vein's generator writes `sql.desc(...)` here. That is `DESC NULLS LAST`, and with it Blood's SQLite engine
+/// doesn't use the index: 103 ms instead of 0.01 ms.
+pub fn newest_first(move posts: vein.record.Relation<Post>) -> vein.record.Relation<Post> {
+    posts.order(sql"created_at DESC").order(sql"id DESC")
+}
+
+/// A post as it is shown: with its author and its likes, counted on each request.
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "posts")
+pub struct Card {
+    pub id: i64
+    pub body: str
+    pub created_at: str
+    pub author: str
+    pub like_count: i64
+}
+
+pub fn Card.require(id: i64) -> Card needs { sql.Db } fails { vein.record.Error } {
+    let cards = vein.record.all<Card>()
+        .joins(sql"JOIN users ON users.id = posts.user_id")
+        .select_columns(sql"posts.id, posts.body, posts.created_at, users.username AS author, (SELECT count(*) FROM likes WHERE likes.post_id = posts.id) AS like_count")
+    one(cards.filter(sql"posts.id = $id"))? ?? fail .NotFound
+}
+
+/// The 20 newest of `posts` as cards: the posts, their authors and their like counts, one query each. In one
+/// query, Blood's SQLite engine reads all 500,000 posts.
+pub fn Card.list(move posts: vein.record.Relation<Post>) -> Vec<Card> needs { sql.Db, std.sys.Random } fails { vein.record.Error } {
+    let shown = many(newest_first(posts).limit(20))?
+    let authors = vein.record.preload<User>(User.c().id, [p.user_id for p in shown])?
+    let likes = like_counts([p.id for p in shown])?
+    let cards: Vec<Card> = []
+    for p in move shown {
+        let author = match authors.get_view(p.user_id) {
+            .Some(found) => found[0].username.clone()
+            .None => fail .NotFound
+        }
+        let like_count = 0i64
+        for l in likes { if l.post_id == p.id { like_count = l.likes } }
+        cards.push(Card { id: p.id, body: p.body, created_at: p.created_at, author, like_count })
+    }
+    cards
+}

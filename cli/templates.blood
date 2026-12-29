@@ -37,7 +37,7 @@ fn app_files() -> Vec<(str, str)> { [
     ("main.blood", r#"namespace APP
 
 /// The app: its routes, and what happens to a request.
-pub layer App: http.App needs { sql.Db } {
+pub layer App: http.App needs { sql.Db, std.sys.Stdio } {
     let table: tracks.Routes<Action> = routes()
 
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { table.install(mut b)? }
@@ -46,7 +46,7 @@ pub layer App: http.App needs { sql.Db } {
         if req.match_status != 200 { return tracks.render(404, views.not_found()) }
         try { call(table.list[req.route_id.to_u64()].action, req)? } catch {
             sql.Error.NotFound => tracks.render(404, views.not_found())
-            _ => http.Response.text(500, "something went wrong")
+            e => { tracks.log_error(req, e); http.Response.text(500, "something went wrong") }
         }
     }
 }
@@ -119,7 +119,7 @@ pub fn not_found() -> html.Html { layout("Not found", html"<h1>Not found</h1>") 
     ("test/app_tests.blood", r#"namespace APP
 
 test "the home page" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App } {
+    provide { std.sys.Clock.Fixed, std.sys.Stdio.Null, sql.sqlite.Memory, App } {
         assert http.call(.Get, "/").status == 200
         assert http.call(.Get, "/nowhere").status == 404
     }
@@ -251,7 +251,7 @@ pub fn form(p: APP.TYPE, errors: tracks.Errors) -> html.Html {
     ("test/MODEL_tests.blood", r#"namespace APP
 
 test "a MODEL is created, changed and deleted through its pages" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App } {
+    provide { std.sys.Clock.Fixed, std.sys.Stdio.Null, sql.sqlite.Memory, App } {
         let _ = sql.migrate(migrations().view_of())?
         let headers = "content-type: application/x-www-form-urlencoded\r\n"
         assert http.call(.Post, "/MODELs", headers, "").status == 422

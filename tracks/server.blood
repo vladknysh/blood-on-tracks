@@ -28,3 +28,8 @@ pub fn body_text(res: http.Response) -> str {
         _ => ""
     }
 }
+
+/// For the last arm of a `catch`: writes what went wrong to stderr, so a 500 page is never the only trace of it.
+pub fn log_error<E: Show>(req: http.Request, e: E) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("500 ${std.text.from_utf8_lossy(req.path())}: ${std.text.show(e)}")
+}

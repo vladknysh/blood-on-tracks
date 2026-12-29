@@ -1,0 +1,27 @@
+namespace feed
+
+/// How many likes a post has. A post with none has no row.
+@derive(sql.Table)
+@sql.Table(name: "likes")
+pub struct LikeCount {
+    @sql.Table(pk: true)
+    pub post_id: i64
+    pub likes: i64
+}
+
+pub fn like_counts(post_ids: [i64]) -> Vec<LikeCount> needs { sql.Db } fails { vein.record.Error } {
+    many(vein.record.all<LikeCount>()
+        .filter(sql.in_list(LikeCount.c().post_id, post_ids))
+        .select_columns(sql"post_id, count(*) AS likes")
+        .group(sql"post_id"))?
+}
+
+/// Likes `post_id` once per user: `false` when this user already did. Raw SQL: a Vein model needs an `id`,
+/// this table has none, and the record layer has no `ON CONFLICT DO NOTHING`.
+pub fn like(post_id: i64, user_id: i64) -> bool needs { sql.Db } fails { vein.record.Error } {
+    let _ = Post.require(post_id)?
+    let added = sql"INSERT INTO likes (user_id, post_id) VALUES ($user_id, $post_id) ON CONFLICT (user_id, post_id) DO NOTHING".exec() catch {
+        e => fail .Database(e)
+    }
+    added == 1
+}

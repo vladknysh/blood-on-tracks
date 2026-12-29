@@ -12,7 +12,7 @@ fn form_post(body: str) -> http.Response needs { http.App } {
 }
 
 test "the list shows an escaped post" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App(move test_config()) } {
+    provide { std.sys.Clock.Fixed, std.sys.Stdio.Capture, sql.sqlite.Memory, App(move test_config()) } {
         seed()?
         let page = http.call(.Get, "/web/posts")
         assert page.status == 200
@@ -22,7 +22,7 @@ test "the list shows an escaped post" {
 }
 
 test "a bad form comes back with its errors and stores nothing" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App(move test_config()) } {
+    provide { std.sys.Clock.Fixed, std.sys.Stdio.Capture, sql.sqlite.Memory, App(move test_config()) } {
         seed()?
         let page = form_post("post%5Busername%5D=nobody&post%5Bbody%5D=+")
         assert page.status == 422
@@ -33,9 +33,16 @@ test "a bad form comes back with its errors and stores nothing" {
 }
 
 test "the console answers requests and SQL" {
-    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, App(move test_config()) } {
+    provide { std.sys.Clock.Fixed, std.sys.Stdio.Capture, sql.sqlite.Memory, App(move test_config()) } {
         seed()?
         assert tracks.answer("SELECT id, username FROM users") == "id | username\n1 | ada\n"
         assert tracks.answer("GET /posts/7") == "404\n{\"error\":\"post not found\"}\n"
+    }
+}
+
+test "an unexpected error is a 500 page and a line in the log" {
+    provide { std.sys.Clock.Fixed, std.sys.Stdio.Capture, sql.sqlite.Memory, App(move test_config()) } {
+        assert http.call(.Get, "/feed").status == 500
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("500 /feed: ")
     }
 }

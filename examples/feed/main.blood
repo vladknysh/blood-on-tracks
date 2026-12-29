@@ -6,7 +6,7 @@ pub struct Config {
 }
 
 /// The app: its routes, and what happens to a request.
-pub layer App(move config: Config): http.App needs { sql.Db, std.sys.Clock } {
+pub layer App(move config: Config): http.App needs { sql.Db, std.sys.Clock, std.sys.Stdio } {
     let table: tracks.Routes<Action> = routes()
 
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { table.install(mut b)? }
@@ -16,7 +16,7 @@ pub layer App(move config: Config): http.App needs { sql.Db, std.sys.Clock } {
         try { call(table.list[req.route_id.to_u64()].action, req, config)? } catch {
             http.Answered { answer } => answer.clone()
             sql.Error.NotFound => not_found(req)
-            _ => api.error(500, "internal server error")
+            e => { tracks.log_error(req, e); api.error(500, "internal server error") }
         }
     }
 }

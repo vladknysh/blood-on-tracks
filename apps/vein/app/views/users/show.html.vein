@@ -1,0 +1,8 @@
+<%@ params(user: feed.User, count: i64, posts: [feed.Card]) %>
+<h1><%= user.username %></h1>
+<p class="count"><%= vein.view.pluralize(count, "post") %></p>
+<section class="posts">
+<% for post in posts { %>
+<%= feed.views.posts.card(post) %>
+<% } %>
+</section>

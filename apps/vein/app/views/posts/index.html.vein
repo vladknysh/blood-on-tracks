@@ -1,0 +1,7 @@
+<%@ params(posts: [feed.Card]) %>
+<h1>Posts</h1>
+<section class="posts">
+<% for post in posts { %>
+<%= card(post) %>
+<% } %>
+</section>

@@ -1,0 +1,18 @@
+namespace feed
+
+@derive(http.Api)
+pub service Users {
+    @http.get(path: "/{username}")
+    fn show(username: str) -> http.Response
+}
+
+pub layer Users.Live: Users needs { sql.Db, std.sys.Random, std.Log, vein.web.Current } {
+    fn show(username: str) -> http.Response {
+        vein.web.record.reply(try {
+            let user = User.with_username(username)? ?? fail vein.record.Error.NotFound
+            let theirs = vein.record.has_many<Post>(Post.c().user_id, user.id)
+            let count = theirs.count()?
+            page(200, user.username, views.users.show(user, count, Card.list(theirs)?))
+        })
+    }
+}

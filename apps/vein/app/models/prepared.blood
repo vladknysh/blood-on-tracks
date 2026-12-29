@@ -1,0 +1,13 @@
+namespace feed
+
+// `Relation.load` and `Relation.first` never reuse a prepared statement: Vein writes the table's name with
+// `sql.ident`, and Blood's `sql` doesn't keep such queries. These two run the same relation and ask to keep it.
+// The relations here have a fixed shape, or a list of at most 20 ids, so there are only a few statements.
+
+pub fn many<T: sql.Table + sql.Row>(r: vein.record.Relation<T>) -> Vec<T> needs { sql.Db } fails { vein.record.Error } {
+    r.to_query().with_prepare(.Always).query_as<T>() catch { e => fail .Database(e) }
+}
+
+pub fn one<T: sql.Table + sql.Row>(r: vein.record.Relation<T>) -> Option<T> needs { sql.Db } fails { vein.record.Error } {
+    r.to_query().with_prepare(.Always).query_opt<T>() catch { e => fail .Database(e) }
+}

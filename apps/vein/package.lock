@@ -1,0 +1,315 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "ansi"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:6288eb46ff4aa7d3f93197f80cbd12d68df81f75f21918159efac4388dd7db5c"
+      path: "pkg/ansi"
+    }
+    LockedDep {
+      name: "bsqlite"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:bfa154fc1d93e5fe45e89a6c3e4e7de5e4746764765cc8b4b2e58fea6792392b"
+      path: "pkg/bsqlite"
+      caps: [.Clock, .Fs, .Stdio]
+    }
+    LockedDep {
+      name: "cache"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:a8ead9064f36449b34ec52f16434dc241f526e5ad6dfcf52e7009abb70bfb1b7"
+      path: "pkg/cache"
+    }
+    LockedDep {
+      name: "decimal"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:992744add7e6f3988f56de7721a2575f4702796a19ef3696916824eddeaa8969"
+      path: "pkg/decimal"
+    }
+    LockedDep {
+      name: "html"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:164602169fc9b3b85f1164b3439c19ad9514f593584e7ec2a5356a5707702b20"
+      path: "pkg/html"
+    }
+    LockedDep {
+      name: "http"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:4132cdf34e913d486bf2e4bfb5faafd99ff349479eca3b72b574b56288dc4b4b"
+      path: "pkg/http"
+      deps: ["html", "schedule", "tls", "tls.io"]
+      caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    }
+    LockedDep {
+      name: "jwt"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:0b29830e2167804b94dddb8eeebc8ddaed3ac222e489330e9e8a52d5bc674f25"
+      path: "pkg/jwt"
+    }
+    LockedDep {
+      name: "log"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:1c0b98a9c6a78c442d0e8a153a84176d2f0174716b1ffa7a802e1f687e7e05f6"
+      path: "pkg/log"
+      caps: [.Clock, .Env, .Fs, .Stdio]
+    }
+    LockedDep {
+      name: "md"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:909ce79af16bcd1e8acee9519cdb29908162e180cdf409aa2b1b1874077c8789"
+      path: "pkg/md"
+      deps: ["ansi", "html"]
+    }
+    LockedDep {
+      name: "regex"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:dafa68882863000d06eb17bad561261bfc732f9e62593191d47f14a988cad823"
+      path: "pkg/regex"
+    }
+    LockedDep {
+      name: "schedule"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:6c4a18901093f6877cc41058199ca413ae592f0f141721b7e60f6efac0acd288"
+      path: "pkg/schedule"
+      caps: [.Clock]
+    }
+    LockedDep {
+      name: "sql"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:5074926454aa0900626932471f7507b23b9199cf91fd931eaf8a64c43e6b935e"
+      path: "pkg/sql"
+      caps: [.Clock]
+    }
+    LockedDep {
+      name: "sql.sqlite"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:2bbdfe041f56178571f762276bed48801dc29a8426848869c890bb64817b4531"
+      path: "pkg/sql/sqlite"
+      deps: ["bsqlite", "sql"]
+      caps: [.Clock, .Fs, .Stdio]
+    }
+    LockedDep {
+      name: "time"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:ddcb619dadeee6e63e60ce4a8eae8ee725b6b300c5e3ba07710d1210033e43bf"
+      path: "pkg/time"
+      caps: [.Fs]
+    }
+    LockedDep {
+      name: "tls"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:51a776daeb370556ffca449b970638b07023084b3a419c43ab3a1abe1dbda80f"
+      path: "pkg/tls"
+      caps: [.Fs]
+    }
+    LockedDep {
+      name: "tls.io"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:0c1048d39067478bd68c443b072b155c0ec3a120415415a8251bda7cf7b6f929"
+      path: "pkg/tls/io"
+      deps: ["tls"]
+      caps: [.Fs, .Net]
+    }
+    LockedDep {
+      name: "toml"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:8a6e9b4319d2960b54e8b4e28c98e7ed8ea0cc2a61a0a713363bc9de0174becc"
+      path: "pkg/toml"
+    }
+    LockedDep {
+      name: "vein.assets"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.5.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:3bc374e3f2f764d4f28c658467b2eee75f6871a7c04f8bafc317d170c99b5b2e"
+      path: "pkg/vein/assets"
+      deps: ["toml", "vein.html"]
+      caps: [.Fs]
+    }
+    LockedDep {
+      name: "vein.cache"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:0724c8a0f4f82a424adf12efee1b62fc9ff687924bd960fbabca9d0e47026bd5"
+      path: "pkg/vein/cache"
+      deps: ["cache"]
+      caps: [.Clock]
+    }
+    LockedDep {
+      name: "vein.crypto"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.5.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:c71201945c1b5a4d4c4cfec0fffda656d67ba3bd9a81d083273d0edc8e0714c3"
+      path: "pkg/vein/crypto"
+      caps: [.Clock, .Random]
+    }
+    LockedDep {
+      name: "vein.dom"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:e45f331a4acfb91481bd6bb3cf4c5e1fff109f46a9fbdf7a7c32e061f9be72a6"
+      path: "pkg/vein/dom"
+      deps: ["html", "vein.html"]
+    }
+    LockedDep {
+      name: "vein.html"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.5.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:c1aef8657bc274b2d6470c60e7a39e2784a54935afb14b13566b0c6afac5bda9"
+      path: "pkg/vein/html"
+      deps: ["html"]
+    }
+    LockedDep {
+      name: "vein.i18n"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.5.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:faa679a308d45a1e6170d134b73406862e630c574dfdb9ee4ec59923d4d8401e"
+      path: "pkg/vein/i18n"
+      deps: ["vein.zone", "yaml"]
+      caps: [.Clock, .Fs]
+    }
+    LockedDep {
+      name: "vein.inflect"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:0031461e071f03d5a3a64545d98102082118040f1f1066f5a75128ccaae8314a"
+      path: "pkg/vein/inflect"
+    }
+    LockedDep {
+      name: "vein.mime"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:0679ea049fd2cf01fd7642be7606fce178983f49f5c62a8f8854626db764c1b7"
+      path: "pkg/vein/mime"
+    }
+    LockedDep {
+      name: "vein.model"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.5.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:44c91eeeed8442bc6a8c28905d3eeb41c5c50a24e940d5204fb0e53dfb65daed"
+      path: "pkg/vein/model"
+      deps: ["regex", "vein.inflect"]
+    }
+    LockedDep {
+      name: "vein.record"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.5.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:8e1ab505f4f434fccc98421caa31ced56582c15891e883ece73a941e0c822aed"
+      path: "pkg/vein/record"
+      deps: ["sql", "vein.crypto", "vein.inflect", "vein.model"]
+      caps: [.Clock, .Random]
+    }
+    LockedDep {
+      name: "vein.view"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.5.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:9724c4aa6ca0ed4114965a30a4856abab11b08e6a76353ad965fd07d0514f631"
+      path: "pkg/vein/view"
+      deps: ["decimal", "html", "http", "md", "vein.assets", "vein.cache", "vein.dom", "vein.html", "vein.i18n", "vein.inflect", "vein.model", "vein.web", "vein.zone"]
+      caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    }
+    LockedDep {
+      name: "vein.web"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.5.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:864e3741db5a68b1e237e28fb9ebf70cf6af84bf049c543257406332c2fef75b"
+      path: "pkg/vein/web"
+      deps: ["html", "http", "vein.assets", "vein.cache", "vein.crypto", "vein.html", "vein.i18n", "vein.mime"]
+      caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    }
+    LockedDep {
+      name: "vein.web.record"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.5.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:55a8f7e3c54b061fbe832de8d03d2983e947cae3ee4030dce96d848381c5bc2a"
+      path: "pkg/vein/web/record"
+      deps: ["html", "http", "sql", "vein.html", "vein.model", "vein.record", "vein.web"]
+      caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    }
+    LockedDep {
+      name: "vein.zone"
+      url: "https://github.com/igbanam/vein.git"
+      version: "0.1.0"
+      commit: "ed8787ef281c5b49cca7b1fe0671b5ccce324eae"
+      hash: "blake3:c98b86c691df1ad5114126c31043acd996d17829b09ca6defb820c3f331c31bb"
+      path: "pkg/vein/zone"
+      deps: ["time"]
+      caps: [.Clock, .Fs]
+    }
+    LockedDep {
+      name: "yaml"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.26"
+      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+      hash: "blake3:c4c74e25437cc377d12a277de23a9daf5d182fc27fca70f830c40792fa1a5752"
+      path: "pkg/yaml"
+    }
+  ]
+}

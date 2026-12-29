@@ -1,0 +1,76 @@
+namespace feed
+
+@derive(http.Api)
+pub service Posts {
+    @http.get(path: "/")
+    fn index() -> http.Response
+
+    @http.get(path: "/new")
+    fn new() -> http.Response
+
+    @http.get(path: "/{id}")
+    fn show(id: str) -> http.Response
+
+    @http.post(path: "/")
+    @http.request(req)
+    fn create(req: http.Request) -> http.Response fails { http.Answered }
+}
+
+/// What the form sends, under the `post` key. It is shown again as it was typed.
+@derive(vein.web.Params, vein.model.Named, vein.model.Fields)
+@vein.model.Named(singular: "post", plural: "posts")
+pub struct PostForm {
+    pub username: str
+    pub body: str
+}
+
+pub layer Posts.Live: Posts
+    needs { sql.Db, std.sys.Clock, std.sys.Random, std.Log, vein.web.Current, vein.i18n.Catalog, vein.i18n.Locale }
+{
+    fn index() -> http.Response {
+        vein.web.record.reply(try { page(200, "Posts", views.posts.index(Card.list(Post.all())?)) })
+    }
+
+    fn new() -> http.Response { form_page(200, PostForm { username: "", body: "" }, vein.model.Errors.new()) }
+
+    fn show(id: str) -> http.Response {
+        vein.web.record.reply(try {
+            let post = Card.require(id_of(id) ?? 0)?
+            page(200, "Post ${post.id}", views.posts.show(post))
+        })
+    }
+
+    fn create(req: http.Request) -> http.Response fails { http.Answered } {
+        refuse_cross_site(req)?
+        let form = vein.web.params_at<PostForm>(req, "post")?
+        let errors = vein.model.Errors.new()
+        let saved = try {
+            let user = User.with_username(form.username)?
+            if user is .None { errors.insert("user", .Custom { key: "must exist" }) }
+            let draft = PostDraft { user_id: if user is .Some(u) { u.id } else { 0 }, body: form.body.clone() }
+            vein.model.Normalize.normalize(mut draft)
+            vein.model.Validate.validate(draft, mut errors)
+            if !errors.is_empty() { fail vein.record.Error.Invalid(errors.clone()) }
+            Post.create(draft)?
+        }
+        match saved {
+            .Ok(post) => vein.web.redirect("/web/posts/${post.id}")
+            .Err(.Invalid(errors)) => form_page(422, form, errors)
+            .Err(e) => vein.web.record.reply(.Err(e))
+        }
+    }
+}
+
+pub fn page(status: u16, title: str, move main: html.Html) -> http.Response {
+    vein.web.html(status, views.layouts.application(title, main))
+}
+
+priv fn form_page(status: u16, form: PostForm, errors: vein.model.Errors) -> http.Response needs { std.Log, vein.i18n.Catalog, vein.i18n.Locale } {
+    page(status, "New post", views.posts.new(form, vein.view.error_messages(errors)))
+}
+
+/// Vein guards forms with a token in the session and in a hidden field. The contract's form has neither, so
+/// this refuses what the browser says comes from another site.
+priv fn refuse_cross_site(req: http.Request) fails { http.Answered } {
+    if req.header("sec-fetch-site") == .Some("cross-site") { fail vein.web.halt(http.Response.status(403)) }
+}

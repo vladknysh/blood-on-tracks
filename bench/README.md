@@ -24,6 +24,7 @@ Set `RESULTS` to write somewhere else.
 | Name | What it is |
 |---|---|
 | `tracks` | `examples/feed`, on this framework |
+| `vein` | `apps/vein`: the same app on [Vein](https://github.com/igbanam/vein), another Rails-like framework in Blood |
 | `rails` | `apps/rails`: Rails 8 as people write it, with Active Record and ERB, tuned for one CPU |
 | `rails-metal` | The fastest Rails entry of the challenge, by tbsvttr. JSON only, without Active Record |
 | `fastify` | The TypeScript and Fastify entry of the challenge, by melroy89. JSON only |

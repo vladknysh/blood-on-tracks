@@ -1,0 +1,60 @@
+namespace feed
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        // No sessions: the contract's form has no token to check. No compression: no app in the comparison compresses.
+        let web = vein.web.Config { sessions: false, compress: false }
+        let hmac = std.crypto.HmacSha256.new(std.bytes.of_str(setting("JWT_SECRET", "development-only-secret")))
+        try {
+            provide {
+                // Vein logs each request at `Info`.
+                std.Log.Null,
+                log.Stderr(log.Stderr.Config { format: .Auto, min_level: .Warn }),
+                // The pipeline asks for keys. Nothing here is signed with them, so new ones at each start are fine.
+                vein.crypto.Keys.Live([vein.crypto.MasterKey.generate()]),
+                vein.web.SessionStore.Cookie,
+                vein.assets.Manifest.Embedded([]),
+                vein.i18n.Catalog.Memory([]),
+                // `trusted` skips a check of the whole file before the first write. The file is our own.
+                sql.sqlite.Open(setting("SQLITE_PATH", "feed.db"), .{ trusted: true }),
+            } {
+                try {
+                    provide { Site.Web(web, hmac.fork(), std.sys.Clock.now()), http.Exchange.FromApp, http.Ticker.None, http.SseHub.None } {
+                        serve()?
+                    }
+                    0
+                } catch {
+                    std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("$path: ${kind.message()}"); 1 }
+                    e => { std.sys.Stdio.eprintln("two routes clash: $e"); 1 }
+                }
+            }
+        } catch {
+            e => { std.sys.Stdio.eprintln("database: $e"); 1 }
+        }
+    }
+}
+
+priv fn setting(name: str, fallback: str) -> str needs { std.sys.Env } { std.sys.Env.var(name) ?? fallback.clone() }
+
+/// `vein.web.serve` for one process, with a limit on open connections. Vein's own has no setting for it and
+/// stays at Blood's 10,000.
+priv fn serve()
+    needs {
+        http.Exchange, http.Ticker, http.SseHub, std.sys.Env, std.sys.Net, std.sys.Poll, std.sys.Clock,
+        std.sys.Signals, std.sys.Stdio,
+    }
+    fails { std.sys.IoError, http.RouteConflict }
+{
+    let host = setting("HOST", "127.0.0.1")
+    let config = http.ServerConfig {
+        addr: if host == "0.0.0.0" { http.ANY_ADDR } else { http.LOOPBACK }
+        port: (std.num.parse_u64(setting("PORT", "3000")) ?? 3000).to_u16()
+        max_conns: std.num.parse_u64(setting("MAX_CONNECTIONS", "100000")) ?? 100000
+    }
+    let watcher = std.sys.Signals.open([.Term, .Int])?
+    defer { std.sys.Signals.close(move watcher) ?? () }
+    let (server, handle) = http.BoundServer.bind(move config)?
+    std.sys.Stdio.eprintln("feed is listening on http://$host:${handle.port()}")
+    handle.release()
+    provide { http.WorkerLane.None, http.PipeLane.None } { http.BoundServer.run_on_signals(move server, watcher)? }
+}

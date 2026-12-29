@@ -1,0 +1,95 @@
+// The JSON API of the $12 Server Challenge.
+namespace feed
+
+@derive(http.Api)
+pub service Api {
+    @http.get(path: "/health")
+    fn health() -> http.Response
+
+    @http.get(path: "/feed")
+    fn index() -> http.Response
+
+    @http.get(path: "/posts/{id}")
+    fn show(id: str) -> http.Response
+
+    @http.post(path: "/posts")
+    @http.request(req)
+    fn create(req: http.Request) -> http.Response fails { http.Answered }
+
+    @http.post(path: "/posts/{id}/like")
+    @http.request(req)
+    fn like_post(id: str, req: http.Request) -> http.Response fails { http.Answered }
+}
+
+@derive(std.Json)
+struct Healthy { status: str, db: str, uptime_s: u64 }
+@derive(std.Json)
+struct Degraded { status: str, db: str, error: str }
+@derive(std.Json)
+struct Many { posts: Vec<Card> }
+@derive(std.Json)
+struct One { post: Card }
+@derive(std.Json)
+struct Liked { liked: bool, already_liked: bool, post_id: i64 }
+@derive(std.Json)
+struct Problem { error: str }
+
+pub fn problem(status: u16, message: str) -> http.Response { http.Response.json(status, Problem { error: message.clone() }) }
+
+/// `vein.web.record.reply`, with the challenge's error bodies.
+priv fn answered(move outcome: Result<http.Response, vein.record.Error>) -> http.Response {
+    match outcome {
+        .Ok(reply) => reply
+        .Err(.NotFound) => problem(404, "post not found")
+        .Err(.Invalid(errors)) => problem(400, if errors.on("body").get_cloned(0) is .Some(.Blank) { "body is required" } else { "body must be at most 500 characters" })
+        .Err(_) => problem(500, "internal server error")
+    }
+}
+
+/// `text` as a positive whole number.
+pub fn id_of(text: str) -> Option<i64> {
+    let parsed: Option<i64> = try std.num.parse_i64(text)
+    if parsed is .Some(id) && id > 0 { .Some(id) } else { .None }
+}
+
+pub layer Api.Live(started: u64): Api needs { sql.Db, std.sys.Clock, std.sys.Random, Tokens } {
+    fn health() -> http.Response {
+        try {
+            let _ = sql"SELECT 1".scalar<i64>()?
+            http.Response.json(200, Healthy { status: "ok", db: "ok", uptime_s: (std.sys.Clock.now() - started) / 1_000_000_000 })
+        } catch {
+            e => http.Response.json(503, Degraded { status: "degraded", db: "unreachable", error: "$e" })
+        }
+    }
+
+    fn index() -> http.Response {
+        answered(try { http.Response.json(200, Many { posts: Card.list(Post.all())? }) })
+    }
+
+    fn show(id: str) -> http.Response {
+        let .Some(id) = id_of(id) else { return problem(400, "invalid post id") }
+        answered(try { http.Response.json(200, One { post: Card.require(id)? }) })
+    }
+
+    fn create(req: http.Request) -> http.Response fails { http.Answered } {
+        let user = Tokens.require(req)?
+        let sent = std.json.Value.parse_bytes(req.body_bytes()) catch { _ => return problem(400, "malformed JSON body") }
+        let body = match sent.get_view("body") {
+            .Some(value) => value.as_str() ?? ""
+            .None => ""
+        }
+        answered(try {
+            let post = Post.create(PostDraft { user_id: user.id, body })?
+            http.Response.json(201, One { post: Card { id: post.id, body: post.body, created_at: post.created_at, author: user.username, like_count: 0 } })
+        })
+    }
+
+    fn like_post(id: str, req: http.Request) -> http.Response fails { http.Answered } {
+        let user = Tokens.require(req)?
+        let .Some(post_id) = id_of(id) else { return problem(400, "invalid post id") }
+        answered(try {
+            let first = like(post_id, user.id)?
+            http.Response.json(if first { 201 } else { 200 }, Liked { liked: true, already_liked: !first, post_id })
+        })
+    }
+}

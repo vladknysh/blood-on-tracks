@@ -66,3 +66,14 @@ The working name was "redline". Vlad called it boring and picked **Blood on Trac
   (without the network, best of 12 on the Mac). `--release` alone changes nothing, the normal build is already one.
 - The profile says the rest of `/feed` is the SQL engine. In the HTML list, a third of the time is the template checking where each value
   stands. **We keep that:** it is what makes escaping safe, and a hand-written page would no longer be Rails-like.
+
+## 02:35 The same app in Vein, and an error nobody would have seen
+- An agent wrote the feed app in [Vein](https://github.com/igbanam/vein), the bigger Rails-like framework in Blood. It passes both suites,
+  42 and 18 checks, so it joins the benchmark, built with the same compiler flags as ours.
+- **What Vein does better:** typed routes with URL helpers, ERB-like templates checked by the compiler, declared validations, `ETag`,
+  a warning for N+1 queries, jobs, mail, sign-in and live pages. Its app has more lines than ours.
+- **A trap for others:** Vein's generator sorts with `sql.desc(...)`, which writes `DESC NULLS LAST`. Blood's SQL engine then ignores the
+  index: 103 ms, not 0.01 ms.
+- **Our miss, found by `blood lint`:** an unexpected error gave a 500 page and wrote nothing anywhere. Now it writes a line to
+  stderr, in new apps too, with a test.
+- `test/image.sh` runs both suites against a Docker image, so we check the same images that we measure.

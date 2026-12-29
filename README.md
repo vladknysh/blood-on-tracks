@@ -79,7 +79,8 @@ A model is a struct with its SQL next to it. A view is a function, and it escape
 | `rails generate scaffold` | [`tracks scaffold`](cli) |
 | the `rails` gem | [`tracks/`](tracks) |
 
-The same app in real Rails 8 is in [`apps/rails`](apps/rails). One set of tests checks both.
+The same app in real Rails 8 is in [`apps/rails`](apps/rails), and in Vein in [`apps/vein`](apps/vein). One set of tests checks
+all three.
 
 ## Benchmark
 

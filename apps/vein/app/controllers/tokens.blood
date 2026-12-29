@@ -1,0 +1,30 @@
+namespace feed
+
+pub struct Bearer { pub id: i64, pub username: str }
+
+@derive(std.Json)
+struct UsernameClaim { username: str }
+
+/// Who sent the request. The signature is checked on every request.
+pub service Tokens {
+    /// Without a good token it fails with a 401 answer, which ends the action.
+    fn require(req: http.Request) -> Bearer fails { http.Answered }
+}
+
+pub layer Tokens.Jwt(hmac: std.crypto.HmacSha256): Tokens needs { std.sys.Clock } {
+    fn require(req: http.Request) -> Bearer fails { http.Answered } {
+        let header = req.header("authorization") ?? ""
+        if !header.starts_with("Bearer ") { fail vein.web.halt(problem(401, "missing bearer token")) }
+        let checks = jwt.Validation.new(.HS256, std.sys.Clock.wall().ns / 1_000_000_000)
+        // Blood's `jwt` refuses keys under 32 bytes and the challenge's has 23, so the signature is checked here.
+        let token = jwt.verify_with(header[7..header.len()].clone(), ["HS256"], checks, 32, { _, signed, signature =>
+            let mac = hmac.fork()
+            mac.update(signed)
+            let want = mac.finish()
+            std.crypto.ct_eq(want[0..32], signature)
+        }) catch { _ => fail vein.web.halt(problem(401, "invalid or expired token")) }
+        let named = (try std.json.decode<UsernameClaim>(token.payload_json)).ok()
+        if id_of(token.claims.sub ?? "") is .Some(id) && named is .Some(named) { return Bearer { id, username: named.username.clone() } }
+        fail vein.web.halt(problem(401, "invalid token payload"))
+    }
+}

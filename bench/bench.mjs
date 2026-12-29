@@ -21,6 +21,7 @@ const env = { SQLITE_PATH: '/data/feed.db', JWT_SECRET: secret, HOST: '0.0.0.0',
 
 const apps = {
   tracks: { image: 'tracks-feed', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 40000 },
+  vein: { image: 'bench-vein', env: { MAX_CONNECTIONS: '300000' }, pages: true, start: 30000 },
   rails: { image: 'bench-rails', env: {}, pages: true, start: 4000 },
   'rails-metal': { image: 'bench-rails-metal', env: {}, start: 15000 },
   fastify: { image: 'bench-fastify', env: {}, start: 40000 },
@@ -42,6 +43,7 @@ function setup() {
   const root = `${here}/..`
   build('bench-loadgen', `${here}/loadgen/Dockerfile`, `${here}/loadgen`)
   build('tracks-feed', `${root}/examples/feed/Dockerfile`, root)
+  build('bench-vein', `${root}/apps/vein/Dockerfile`, `${root}/apps/vein`)
   build('bench-rails', `${root}/apps/rails/Dockerfile`, `${root}/apps/rails`)
   build('bench-rails-metal', `${here}/others/rails-metal.Dockerfile`, `${challenge}/submissions/ruby-rails-tbsvttr`)
   build('bench-fastify', `${here}/others/fastify.Dockerfile`, `${challenge}/submissions/typescript-fastify-melroy89`)

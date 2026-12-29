@@ -1,0 +1,67 @@
+namespace feed
+
+/// Every route of the app.
+@derive(http.Api)
+pub service Site {
+    @http.get(path: "/")
+    fn root() -> http.Response
+
+    @http.mount(path: "/")
+    fn api(mut r: http.At<Api.Http.Routes>) -> http.Response
+
+    @http.mount(path: "/web/posts")
+    fn posts(mut r: http.At<Posts.Http.Routes>) -> http.Response
+
+    @http.mount(path: "/web/users")
+    fn users(mut r: http.At<Users.Http.Routes>) -> http.Response
+}
+
+pub layer Site.Live: Site needs { Api, Posts, Users, vein.web.Current } {
+    fn root() -> http.Response { vein.web.redirect("/web/posts", 302) }
+    fn api(mut r: http.At<Api.Http.Routes>) -> http.Response { Api.Http.handle(mut r) }
+    fn posts(mut r: http.At<Posts.Http.Routes>) -> http.Response { Posts.Http.handle(mut r) }
+    fn users(mut r: http.At<Users.Http.Routes>) -> http.Response { Users.Http.handle(mut r) }
+}
+
+pub fn site_router() -> http.Router fails { http.RouteConflict } {
+    let b = http.RouterBuilder.new()
+    let _ = Site.Http.Routes.register(mut b, 0)?
+    b.compile()?
+}
+
+/// Runs one request through Vein's pipeline, in the order `vein new --api` writes it: static files and guards,
+/// the visit, the controllers, then headers and error pages.
+pub layer Site.Web(config: vein.web.Config, hmac: std.crypto.HmacSha256, started: u64): http.App
+    needs {
+        vein.crypto.Keys, vein.web.SessionStore, vein.assets.Manifest, vein.i18n.Catalog, sql.Db,
+        std.sys.Clock, std.sys.Random, std.sys.Fs, std.Log,
+    }
+    fails { http.RouteConflict }
+{
+    let router: http.Router = site_router()?
+
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { vein.web.catch_all(mut b)? }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if vein.web.before_routing(mut req, config) is .Some(early) { return vein.web.finish_early(req, early, config) }
+        let visit = vein.web.Visit.open(req, config)
+        if visit.refusal() is .Some(refused) { return vein.web.finish(move visit, move refused, config) }
+        let reply = provide {
+            vein.web.Current.Live(visit.share()),
+            vein.i18n.Locale.Fixed(visit.locale()),
+            Tokens.Jwt(hmac.fork()),
+            Api.Live(started),
+            Posts.Live,
+            Users.Live,
+            Site.Live,
+            Site.Http.App,
+        } {
+            http.dispatch(router, mut req)
+        }
+        // A path with no route. Under `/web/`, `finish` sends `public/404.html`.
+        if reply.status == 404 && reply.body == http.Response.status(404).body && !is_page(req) { reply = problem(404, "not found") }
+        vein.web.finish(move visit, move reply, config)
+    }
+}
+
+priv fn is_page(req: http.Request) -> bool { (std.text.from_utf8_slice(req.path()) ?? "").starts_with("/web/") }

@@ -1,0 +1,13 @@
+namespace feed
+
+@derive(sql.Table, vein.record.Model, Eq, Show)
+@sql.Table(name: "users")
+@vein.record.Model(timestamps: false)
+pub struct User {
+    pub id: i64
+    pub username: str
+}
+
+pub fn User.with_username(username: str) -> Option<User> needs { sql.Db } fails { vein.record.Error } {
+    one(vein.record.all<User>().filter(sql.eq(User.c().username, username)))?
+}

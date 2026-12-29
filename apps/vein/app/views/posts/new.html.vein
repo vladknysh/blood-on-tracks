@@ -1,0 +1,20 @@
+<%@ params(form: feed.PostForm, errors: [str]) %>
+<%@ needs { vein.i18n.Catalog, vein.i18n.Locale, std.Log } %>
+<%# The form tag, the error list and the button are written out: `Form.open` adds accept-charset, `Form.errors`
+    wraps the list in a div and `Form.submit` is an input. The contract has none of these. %>
+<% let f = vein.view.Form.new(vein.view.Page.new(), form, vein.model.Errors.new()) %>
+<h1>New post</h1>
+<% if !errors.is_empty() { %>
+<ul class="errors">
+<% for message in errors { %>
+<li><%= message %></li>
+<% } %>
+</ul>
+<% } %>
+<form action="/web/posts" method="post">
+<%= f.label("username") %>
+<%= f.text_field("username") %>
+<%= f.label("body") %>
+<%= f.text_area("body") %>
+<button type="submit">Post</button>
+</form>
