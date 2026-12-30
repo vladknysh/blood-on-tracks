@@ -1,0 +1,6 @@
+Seconds for the same calculation (shell loop, 6 million steps) on CPU 0 of the new Linux VM, a whole core, Mac mini M4, 01:00.
+other cores of the VM   seconds
+idle                    5.52
+one busy                5.54
+idle                    5.54
+one busy                5.56

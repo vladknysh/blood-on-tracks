@@ -1,5 +1,7 @@
 # Report: the first night
 
+> Written on 29 December. The numbers below are from the first setup and the first version. The current ones are in the [README](../README.md), the story in the [log](log.md).
+
 **Blood on Tracks works, and it holds about 8 times more users than Rails 8 on the same small simulated server. It also does far less
 than Rails, and it loses to Fastify.**
 

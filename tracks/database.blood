@@ -2,7 +2,7 @@
 ///
 /// Blood's `sql.sqlite.Open` is a pool. It moves the connection, a value of 7 KB, out of the pool and back for every
 /// query, about ten copies. An app here is one process with one thread, so nobody else ever waits for the connection:
-/// this layer keeps it in place. That saves about 4 µs per query.
+/// this layer keeps it in place. A small query takes 1.1 µs instead of 3.0.
 namespace tracks
 
 /// Statements that stay prepared. An app has one per `sql"..."` it wrote; past this many, the rest is prepared each time.

@@ -50,7 +50,7 @@ Vlad picked it on the first night, before anything was public. It replaces the w
 ## One connection that stays in place, not Blood's pool
 - **Chosen:** `tracks.Database`, our own layer for `sql.Db` on Blood's SQLite engine. One process with one thread needs one connection, and it never moves.
 - **`sql.sqlite.Open`, Blood's pool:** it copies the 7 KB connection about ten times per query, 1.9 µs of the 3.0 µs that a small query takes. It is
-  right for apps with many threads. We can go back in one line: both are the same service. The Vein version still uses it, that is how we wrote it.
+  right for apps with many threads. We can go back with two lines, the layer in `main.blood` and a grant in `workspace.blood`: both are the same service. The Vein version still uses it, that is how we wrote it.
 - **A pool with a separate connection for reading:** no faster, it copies too.
 - **A changed copy of Blood's package:** 1,400 lines to keep in step with every Blood release, for the same result.
 - **The price:** about 250 lines of our own around transactions and errors, with their own tests.

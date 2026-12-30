@@ -84,27 +84,36 @@ all three.
 
 ## Benchmark
 
-How many people can browse the same feed app at once before it gets slow? **Simulated on a Mac mini M4, 29 December 2026:**
+How many people can browse the same feed app at once before it gets slow? **Simulated on a Mac mini M4, 30 December 2026:**
 
-![Users held for 5 minutes. JSON API: Fastify 73,080, Blood on Tracks 64,780, Vein 51,690, cut down Rails 9,330, Rails 8 8,270. HTML pages: Blood on Tracks 39,240, Vein 13,870, Rails 8 4,970](docs/img/benchmark.png)
+![Users held for 5 minutes. JSON API: Blood on Tracks 72,180, Fastify 64,540, Blood on Tracks a day earlier 58,330, Vein 49,040, cut down Rails 9,280, Rails 8 6,970. HTML pages: Blood on Tracks 41,740, a day earlier 34,990, Vein 13,730, Rails 8 4,630](docs/img/benchmark.png)
 
 | App | API: users held 5 minutes | API: median of 5 rounds (lowest to highest) | Pages: users held 5 minutes | Pages: median of 5 rounds (lowest to highest) | CPU per API request | Memory, API: app + its connections |
 |---|--:|--:|--:|--:|--:|--:|
-| Fastify, from the challenge | **73,080** | 80,980 (70,000 to 85,840) | | | 28 µs | 1,078 + 349 MB |
-| Blood on Tracks | **64,780** | 64,780 (62,920 to 64,780) | **39,240** | 39,240 (37,020 to 40,410) | 37 µs | 32 + 320 MB |
-| Vein | **51,690** | 51,690 (every round) | **13,870** | 14,600 (13,380 to 14,600) | 46 µs | 32 + 270 MB |
-| Rails without Active Record or views, from the challenge | **9,330** | 9,820 (9,000 to 9,820) | | | 255 µs | 209 + 63 MB |
-| Rails 8, with Active Record and ERB | **8,270** | 8,270 (7,800 to 8,270) | **4,970** | 4,970 (4,420 to 4,970) | 290 µs | 170 + 37 MB |
+| Blood on Tracks | **72,180** | 75,980 (every round) | **41,740** | 41,740 (every round) | 32 µs | 37 + 363 MB |
+| Fastify, from the challenge | **64,540** | 71,510 (67,470 to 73,630) | | | 34 µs | 953 + 261 MB |
+| Blood on Tracks, a day earlier | **58,330** | 58,330 (56,650 to 58,330) | **34,990** | 34,990 (34,990 to 36,020) | 41 µs | 27 + 315 MB |
+| Vein | **49,040** | 49,040 (47,630 to 49,040) | **13,730** | 13,730 (13,340 to 13,730) | 48 µs | 29 + 274 MB |
+| Rails without Active Record or views, from the challenge | **9,280** | 9,280 (9,010 to 9,560) | | | 258 µs | 217 + 48 MB |
+| Rails 8, with Active Record and ERB | **6,970** | 7,720 (7,500 to 7,720) | **4,630** | 4,630 (every round) | 328 µs | 196 + 52 MB |
 
-- **We lose to Fastify** on the JSON API, by 11% in the 5 minute hold and by 20% in the median of the short rounds. It uses about 4 times
-  more memory in total.
-- **About 8 times more users than Rails 8**, on both. Without think time, as raw requests per second, it is 4.5 times on the JSON feed and 5.7 times
-  on the HTML list. Part of that is the language, part is that we do much less. See the next section.
-- **On a whole core**, one short check with 30 second holds, API only: Rails 31,080 users, ours at least 196,800. There Docker's Linux ran out of
-  open files.
-- One "user" opens a page about every 10 seconds, so 10,000 users are about 1,060 requests per second.
-- A pass means 95% of answers in under 0.5 seconds, 99% in under 1 second and fewer than 1% errors. In 157 valid runs no
-  answer had the wrong content.
+- **About 10 times more API users than Rails 8, and 9 times more on pages.** Part of that is the language, part is that we do much less. See the next section.
+- **Slightly ahead of Fastify in this setup, too close to call a win:** 6% in the median of the rounds, 12% in the 5 minute holds. Those were one series, ours first and Fastify last.
+  Fastify uses about 3 times more memory in total.
+- **24% more API users than our own version a day earlier.** Two changes: the database connection no longer moves for every query, and
+  our queries are cheaper. We didn't measure them apart under load. [How we found them](docs/log.md).
+- **Without think time**, as raw requests per second. One short run on 29 December and one on 30 December, where there is only one number there was one run:
+
+| | Ours | Ours, a day earlier | Fastify | Vein | Cut down Rails | Rails 8 |
+|---|--:|--:|--:|--:|--:|--:|
+| One post, JSON | **29,639 and 29,673** | 9,970 | 18,719 and 18,949 | 12,040 and 14,163 | 4,643 and 4,631 | 1,120 and 1,145 |
+| The feed, JSON | 5,101 and 5,195 | 4,421 and 4,835 | **7,869 and 7,945** | 2,420 and 2,814 | 3,274 and 3,316 | 974 and 976 |
+| The feed, HTML | **3,181 and 3,199** | 2,986 and 3,005 | no pages | 751 and 683 | no pages | 545 |
+
+- One "user" opens a page about every 10 seconds, so 10,000 users are about 1,050 requests per second.
+- A pass means 95% of answers in under 0.5 seconds, 99% in under 1 second and fewer than 1% errors. In 251 valid runs, 44 million requests, no
+  answer failed our content checks: 20 posts in the list, the right post, the like stored. Rails 8 was not tested for 5 minutes at its median: that run
+  never started, a Docker error. It failed at 7,330 and passed at 6,970.
 
 **What these numbers don't show**
 
@@ -114,9 +123,11 @@ How many people can browse the same feed app at once before it gets slow? **Simu
 - A default Rails app. We removed the parts this app doesn't use, such as sessions and request logs, which helps Rails. Vein keeps its `ETag`, request id
   and content security policy, which the others don't send. We didn't measure what that costs it.
 - Your app. This one has three tables, small pages and few writes. Nothing waits for another service.
-- Every query. Blood's own SQLite engine is new and picks a slow way for some of them. We rewrote the main query to help it.
+- Every query. Blood's own SQLite engine is new and picks a slow way for some of them. We rewrote our queries to help it, and the one for a single post in Vein. Rails and Fastify use
+  real SQLite, where the same change brought nothing in our small test.
+- Vein at its best. It still uses Blood's own database pool, which is the part we replaced in ours.
 - Why Vein's pages need so much more time than ours. We guessed one helper, took it out, and it changed nothing.
-- Small gaps. Under 10% between two apps means nothing here.
+- Small gaps. Under 10% between two apps means nothing here, and another setup moved Fastify's median by 12%.
 
 [The method](docs/method.md), whose it is, and every mistake we found in our own setup: [build log](docs/log.md). Raw results, the thrown away
 ones too: [bench/results](bench/results).

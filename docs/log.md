@@ -151,4 +151,22 @@ It recomputed every number from the raw rows. The table and the chart were right
 - One short run per app on a quarter of a core, requests per second without think time. One post: **ours 29,639, Fastify 18,719**, ours before 9,970. The feed:
   **Fastify 7,869, ours 5,101**, ours before 4,421. The feed is still where Fastify wins, because real SQLite answers its query in half the time.
 - We could split the feed into queries that fit this data and this engine better. We don't: nobody would write an app that way.
-- The user counts in the README are from the first night, before these changes.
+- The user counts in the README stay those of the first night until the long run is done.
+
+## 29 December, 14:15 We overloaded our own computer
+- The VM for the night run sat idle with 6 GB from midday, next to other work, and the computer ran out of memory. Now the night script starts the VM and stops it.
+
+## 30 December, 01:00 to 07:20 Everything measured again
+- Six apps in one VM: ours, ours from a day earlier, Vein, Fastify and both Rails. 5 rounds in shuffled order, then 5 minute holds. 251 valid runs, 44.3 million requests, none failed the content checks. The same check
+  at the start of each round moved by 3%.
+- **Held for 5 minutes, API:** ours **72,180** (58,330 a day earlier), Fastify 64,540, Vein 49,040, cut down Rails 9,280, Rails 8 6,970. **Pages:** ours **41,740** (34,990), Vein 13,730, Rails 8 4,630.
+- **We don't say that we beat Fastify.** We were ahead in every round, but by 6% in the median, and the 5 minute holds were one series in a fixed order. The new version ran in this setup only. The old one was behind Fastify in both. Per request, Fastify is still faster on the feed (7,945 against 5,195 per second)
+  and we are on a single post (29,673 against 18,949).
+- **The 5 minute hold is harder than the rounds:** our API, Fastify and Rails 8 had to go down from their medians. Fastify twice: 71,510, 67,930, 64,540.
+- **One run is not valid.** Rails at 7,720 users never started because of a Docker error, and the next try was 5% lower. There Rails failed on its slowest 1%, at 6,970 it passed. So nobody tested 7,720 for 5 minutes.
+- At 07:20 the run had to end. The test without think time got 14 of the 16 runs of its first round; the preview from the day before, with the same code, is the other number in the README.
+
+## 30 December, 07:45 A reviewer tried to disprove it again
+- Every number in the table was right. Ten claims around them were not, and we fixed them. The biggest: we gave the connection pool all the credit for the 24%. **Cheaper queries did a part of it, and we never measured the two apart.**
+- We also said the new VM has no trouble with an idle computer. Our test couldn't show that: it used a whole core, and the trouble was only ever seen on a quarter.
+- The cut down Rails was missing in the table without think time. It is 3 to 4 times faster than Rails 8 there, so leaving it out made Rails look worse.

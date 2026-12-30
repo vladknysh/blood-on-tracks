@@ -68,6 +68,11 @@ In his later work a run doesn't count when a load generator uses over 75% of its
 | Pages | JSON only | JSON, and a similar visit on HTML pages, because pages are what Rails is for |
 | Checks | Status codes | The content too: 20 posts in the list, the right post, the like stored |
 
+## Two setups
+
+The first night ran in Docker Desktop. Since 29 December, 12:15, the benchmark has a Linux VM of its own (Lima, 4 CPUs, 6 GB, Docker 29). The README shows only the second one. Never compare a number from one
+with a number from the other: Fastify's median was 80,980 users in the first and 71,510 in the second, and we don't know why. The sections about k6 and the whole core are from the first night.
+
 ## Our load generator next to k6
 
 2,000 users for a minute, one after the other. 95% of answers were faster than:
@@ -86,10 +91,10 @@ of its leaderboard, a Synteq VPS. We run two of them, so we can compare. Each at
 
 | Entry | CPU per request there | Here | Users there | Users here, in a quarter of a core |
 |---|--:|--:|--:|--:|
-| Fastify | 128 µs | 28 µs | 57,000 | 73,080 |
-| `rails-metal` | 1,043 µs | 255 µs | 9,000 | 9,330 |
+| Fastify | 128 µs | 34 µs | 57,000 | 64,540 |
+| `rails-metal` | 1,043 µs | 258 µs | 9,000 | 9,280 |
 
-Both need 4 to 5 times less CPU here, so a quarter is close to **that** server. It is not close to DigitalOcean's $12 droplet, which the challenge calls about
+Both need about 4 times less CPU here, so a quarter is close to **that** server. It is not close to DigitalOcean's $12 droplet, which the challenge calls about
 2 times slower: there `rails-metal`, maybe an older version, held 3,500 users. Fastify stopped at 77% of the CPU on the Synteq box. The likely reason is that it
 starts to close connections at 60,000. We raised that number here.
 
@@ -107,6 +112,7 @@ We first tried 2.5 ms of every 10 ms. That made Rails need 833 µs per request, 
 A Mac runs Docker slower when Docker has little to do. The same calculation took 9.0 seconds of CPU time in a quarter of a core, and 4.3 seconds
 when another core was busy. Slow apps make little load, so they would get a slower computer. During each run one more core of Docker's
 Linux does nothing but count, and the load generator has the other two. A real server doesn't need this. [The measurement](../bench/results/2026-12-29-idle-speed.txt).
+We checked the new VM only on a whole core ([5.5 seconds each time](../bench/results/2026-12-30-idle-speed.txt)), where the old one didn't slow down either. So we don't know if it has the problem, and kept the busy core.
 
 ## Small differences
 
